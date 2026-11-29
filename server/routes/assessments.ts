@@ -1,32 +1,50 @@
 import { Router } from 'express';
-import { db } from '../database/db.ts';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
-import { mapAssessmentResultRow, mapQuestionRow } from '../utils/mappers.ts';
+import { asc, desc, eq } from 'drizzle-orm';
+import { db } from '../../src/db/index.ts';
+import {
+  assessmentAnswers,
+  assessmentQuestions,
+  assessments,
+  skillAssessments,
+  studentProfiles,
+} from '../../src/db/schema.ts';
+import { ensureCatalogSeeded } from '../../src/db/seed.ts';
+import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
+import { mapAssessmentResultRow, mapQuestionRow, safeJsonParse } from '../utils/mappers.ts';
 import { scoreAssessment } from '../../src/utils/careerLogic.ts';
 
 const router = Router();
 
-router.get('/', requireAuth, (req: AuthenticatedRequest, res) => {
+router.get('/', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const assessment = db
-      .prepare('SELECT * FROM assessments ORDER BY id ASC LIMIT 1')
-      .get() as { id: number; title: string; description: string } | undefined;
+    await ensureCatalogSeeded();
+    const assessmentRows = await db.select().from(assessments).orderBy(asc(assessments.id)).limit(1);
+    const assessment = assessmentRows[0];
 
     if (!assessment) {
       res.status(404).json({ error: 'No active assessment found.' });
       return;
     }
 
-    const questionRows = db
-      .prepare('SELECT * FROM assessment_questions WHERE assessment_id = ? ORDER BY id ASC')
-      .all(assessment.id) as Array<Record<string, unknown>>;
+    const questionRows = await db
+      .select()
+      .from(assessmentQuestions)
+      .where(eq(assessmentQuestions.assessmentId, assessment.id))
+      .orderBy(asc(assessmentQuestions.id));
 
-    const historyRows = db
-      .prepare('SELECT * FROM skill_assessments WHERE user_id = ? ORDER BY id DESC LIMIT 10')
-      .all(req.user!.userId) as Array<Record<string, unknown>>;
+    const historyRows = await db
+      .select()
+      .from(skillAssessments)
+      .where(eq(skillAssessments.userId, req.user!.userId))
+      .orderBy(desc(skillAssessments.id))
+      .limit(10);
 
     res.json({
-      assessment,
+      assessment: {
+        id: assessment.id,
+        title: assessment.title,
+        description: assessment.description,
+      },
       questions: questionRows.map((row) => mapQuestionRow(row, false)),
       history: historyRows.map(mapAssessmentResultRow),
     });
@@ -36,8 +54,9 @@ router.get('/', requireAuth, (req: AuthenticatedRequest, res) => {
   }
 });
 
-router.post('/submit', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/submit', requireAuth, async (req: AuthRequest, res) => {
   try {
+    await ensureCatalogSeeded();
     const userId = req.user!.userId;
     const body = req.body ?? {};
     const selfReportedSkills = Array.isArray(body.self_reported_skills)
@@ -48,21 +67,26 @@ router.post('/submit', requireAuth, (req: AuthenticatedRequest, res) => {
       : 'Beginner';
     const rawAnswers = body.answers && typeof body.answers === 'object' ? body.answers : {};
 
-    const assessment = db
-      .prepare('SELECT id FROM assessments ORDER BY id ASC LIMIT 1')
-      .get() as { id: number } | undefined;
+    const assessmentRows = await db
+      .select({ id: assessments.id })
+      .from(assessments)
+      .orderBy(asc(assessments.id))
+      .limit(1);
+    const assessment = assessmentRows[0];
     if (!assessment) {
       res.status(404).json({ error: 'Assessment definition not found.' });
       return;
     }
 
-    const questionRows = db
-      .prepare('SELECT * FROM assessment_questions WHERE assessment_id = ? ORDER BY id ASC')
-      .all(assessment.id) as Array<Record<string, unknown>>;
+    const questionRows = await db
+      .select()
+      .from(assessmentQuestions)
+      .where(eq(assessmentQuestions.assessmentId, assessment.id))
+      .orderBy(asc(assessmentQuestions.id));
 
     const typedQuestions = questionRows.map((row) => ({
       ...mapQuestionRow(row, true),
-      correct_option_index: Number(row.correct_option_index),
+      correct_option_index: row.correctOptionIndex,
     }));
 
     const numericAnswers: Record<number, number> = {};
@@ -82,54 +106,50 @@ router.post('/submit', requireAuth, (req: AuthenticatedRequest, res) => {
 
     const scored = scoreAssessment(typedQuestions, numericAnswers);
 
-    const insertResult = db
-      .prepare(`
-        INSERT INTO skill_assessments (
-          user_id, assessment_id, self_reported_skills_json, experience_level,
-          quiz_score_percentage, correct_count, total_questions, category_breakdown_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `)
-      .run(
+    const [savedRow] = await db
+      .insert(skillAssessments)
+      .values({
         userId,
-        assessment.id,
-        JSON.stringify(selfReportedSkills),
+        assessmentId: assessment.id,
+        selfReportedSkillsJson: JSON.stringify(selfReportedSkills),
         experienceLevel,
-        scored.quizScorePercentage,
-        scored.correctCount,
-        scored.totalQuestions,
-        JSON.stringify(scored.categoryBreakdown)
-      );
-
-    const skillAssessmentId = Number(insertResult.lastInsertRowid);
-    const insertAnswer = db.prepare(`
-      INSERT INTO assessment_answers (
-        skill_assessment_id, question_id, selected_option_index, is_correct
-      ) VALUES (?, ?, ?, ?)
-    `);
+        quizScorePercentage: scored.quizScorePercentage,
+        correctCount: scored.correctCount,
+        totalQuestions: scored.totalQuestions,
+        categoryBreakdownJson: JSON.stringify(scored.categoryBreakdown),
+      })
+      .returning();
 
     for (const q of typedQuestions) {
       const chosen = numericAnswers[q.id];
-      const isCorrect = chosen === q.correct_option_index ? 1 : 0;
-      insertAnswer.run(skillAssessmentId, q.id, chosen, isCorrect);
+      await db.insert(assessmentAnswers).values({
+        skillAssessmentId: savedRow.id,
+        questionId: q.id,
+        selectedOptionIndex: chosen,
+        isCorrect: chosen === q.correct_option_index,
+      });
     }
 
-    // Merge newly self-reported skills into student profile if they exist
     if (selfReportedSkills.length > 0) {
-      const profileRow = db
-        .prepare('SELECT existing_skills_json FROM student_profiles WHERE user_id = ?')
-        .get(userId) as { existing_skills_json: string } | undefined;
-      if (profileRow) {
-        const current = JSON.parse(profileRow.existing_skills_json || '[]') as string[];
+      const profileRows = await db
+        .select({ existingSkillsJson: studentProfiles.existingSkillsJson })
+        .from(studentProfiles)
+        .where(eq(studentProfiles.userId, userId))
+        .limit(1);
+
+      if (profileRows[0]) {
+        const current = safeJsonParse<string[]>(profileRows[0].existingSkillsJson, []);
         const merged = Array.from(new Set([...current, ...selfReportedSkills]));
-        db.prepare(
-          "UPDATE student_profiles SET existing_skills_json = ?, programming_experience = ?, updated_at = datetime('now') WHERE user_id = ?"
-        ).run(JSON.stringify(merged), experienceLevel, userId);
+        await db
+          .update(studentProfiles)
+          .set({
+            existingSkillsJson: JSON.stringify(merged),
+            programmingExperience: experienceLevel,
+            updatedAt: new Date(),
+          })
+          .where(eq(studentProfiles.userId, userId));
       }
     }
-
-    const savedRow = db
-      .prepare('SELECT * FROM skill_assessments WHERE id = ?')
-      .get(skillAssessmentId) as Record<string, unknown>;
 
     res.status(201).json({
       result: mapAssessmentResultRow(savedRow),

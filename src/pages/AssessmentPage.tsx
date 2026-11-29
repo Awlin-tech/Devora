@@ -120,7 +120,7 @@ export default function AssessmentPage() {
           <button
             type="button"
             onClick={handleRetake}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-[#151C30] border border-slate-700 hover:border-slate-500 text-[#F8FAFC]"
+            className="btn-secondary text-xs px-3.5 py-2"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Retake Quiz</span>
@@ -129,13 +129,13 @@ export default function AssessmentPage() {
       }
     >
       {loading ? (
-        <div className="h-64 rounded-xl bg-[#151C30] border border-slate-800 animate-pulse" />
+        <div className="h-64 rounded-xl surface-card animate-pulse" />
       ) : (
         <div className="space-y-8 max-w-4xl">
           {error && (
             <div
               role="alert"
-              className="rounded-xl border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200"
+              className="rounded-xl border border-red-500/40 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-700 dark:text-red-200"
             >
               {error}
             </div>
@@ -143,45 +143,45 @@ export default function AssessmentPage() {
 
           {/* Latest Quiz Result View */}
           {latestResult && (
-            <section className="rounded-xl bg-[#151C30] border border-[#22D3EE]/40 p-6 space-y-6">
+            <section className="rounded-xl bg-white dark:bg-[#111827] border border-indigo-300 dark:border-indigo-500/40 shadow-sm dark:shadow-none p-6 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <p className="text-xs font-medium text-[#22D3EE] mb-1">
+                  <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1">
                     Verified Quiz Result vs Self-Reported Profile
                   </p>
-                  <h2 className="font-display text-xl font-bold text-[#F8FAFC]">
+                  <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-50">
                     Quiz Score: <span className="font-mono-tabular">{latestResult.quiz_score_percentage}%</span>{' '}
-                    <span className="text-sm font-normal text-[#94A3B8]">
+                    <span className="text-sm font-normal text-slate-600 dark:text-slate-400">
                       ({latestResult.correct_count}/{latestResult.total_questions} correct)
                     </span>
                   </h2>
                 </div>
                 <Link
                   to="/analysis"
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-[#22D3EE] text-[#0B1020] hover:bg-[#38BDF8] whitespace-nowrap"
+                  className="btn-primary text-xs px-4 py-2.5"
                 >
                   <span>Run AI Career Analysis</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-4 pt-4 border-t border-slate-800">
+              <div className="grid sm:grid-cols-2 gap-4 pt-4 border-t border-slate-200 dark:border-slate-800">
                 <div>
-                  <h3 className="text-xs font-semibold text-[#F8FAFC] mb-2">
+                  <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 mb-2">
                     Quiz Performance by Domain
                   </h3>
                   <div className="space-y-2.5">
                     {latestResult.category_breakdown.map((cat) => (
                       <div key={cat.category} className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="text-[#94A3B8] truncate pr-2">{cat.category}</span>
-                          <span className="font-mono-tabular text-[#F8FAFC]">
+                          <span className="text-slate-600 dark:text-slate-400 truncate pr-2">{cat.category}</span>
+                          <span className="font-mono-tabular text-slate-900 dark:text-slate-100">
                             {cat.correct}/{cat.total} ({cat.percentage}%)
                           </span>
                         </div>
-                        <div className="h-1.5 rounded-full bg-[#0B1020] overflow-hidden">
+                        <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                           <div
-                            className="h-full bg-[#22D3EE] rounded-full"
+                            className="h-full bg-teal-600 dark:bg-teal-400 rounded-full"
                             style={{ width: `${cat.percentage}%` }}
                           />
                         </div>
@@ -192,20 +192,20 @@ export default function AssessmentPage() {
 
                 <div className="space-y-3">
                   <div>
-                    <h3 className="text-xs font-semibold text-[#F8FAFC] mb-1">
+                    <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1">
                       Self-Reported Skills (Separate from Quiz Score)
                     </h3>
-                    <p className="text-xs text-[#94A3B8] leading-relaxed">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                       {latestResult.self_reported_skills.length > 0
                         ? latestResult.self_reported_skills.join(' · ')
                         : 'None selected'}
                     </p>
                   </div>
                   <div>
-                    <h3 className="text-xs font-semibold text-[#F8FAFC] mb-1">
+                    <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 mb-1">
                       Declared Experience Level
                     </h3>
-                    <p className="text-xs text-[#94A3B8]">{latestResult.experience_level}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">{latestResult.experience_level}</p>
                   </div>
                 </div>
               </div>
@@ -215,13 +215,13 @@ export default function AssessmentPage() {
           {/* Assessment Quiz Form */}
           {!latestResult && (
             <form onSubmit={handleSubmit} className="space-y-6">
-              <section className="rounded-xl bg-[#151C30] border border-slate-800 p-6 space-y-4">
-                <h2 className="font-display text-lg font-semibold text-[#F8FAFC]">{title}</h2>
-                <p className="text-sm text-[#94A3B8]">{description}</p>
+              <section className="rounded-xl surface-card p-6 space-y-4">
+                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-50">{title}</h2>
+                <p className="text-sm text-slate-600 dark:text-slate-400">{description}</p>
 
                 <div className="grid sm:grid-cols-2 gap-4 pt-2">
                   <div>
-                    <p className="text-xs font-medium text-[#F8FAFC] mb-2">
+                    <p className="text-xs font-medium text-slate-900 dark:text-slate-100 mb-2">
                       1. Select skills you already know (self-reported)
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -234,8 +234,8 @@ export default function AssessmentPage() {
                             onClick={() => toggleSkill(skill)}
                             className={`px-2.5 py-1 rounded-lg text-xs border transition-colors ${
                               active
-                                ? 'bg-[#22D3EE] text-[#0B1020] border-[#22D3EE] font-medium'
-                                : 'bg-[#0B1020] text-[#94A3B8] border-slate-700 hover:text-[#F8FAFC]'
+                                ? 'bg-indigo-600 text-white border-indigo-600 dark:bg-indigo-500 dark:border-indigo-500 font-medium'
+                                : 'bg-slate-50 dark:bg-[#090D16] text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-slate-100'
                             }`}
                           >
                             {skill}
@@ -248,7 +248,7 @@ export default function AssessmentPage() {
                   <div>
                     <label
                       htmlFor="assess-exp"
-                      className="block text-xs font-medium text-[#F8FAFC] mb-2"
+                      className="block text-xs font-medium text-slate-900 dark:text-slate-100 mb-2"
                     >
                       2. Current programming experience level
                     </label>
@@ -256,7 +256,7 @@ export default function AssessmentPage() {
                       id="assess-exp"
                       value={experienceLevel}
                       onChange={(e) => setExperienceLevel(e.target.value)}
-                      className="w-full rounded-xl bg-[#0B1020] border border-slate-700 px-3.5 py-2.5 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#22D3EE]"
+                      className="input-field"
                     >
                       <option value="Beginner">Beginner</option>
                       <option value="Intermediate">Intermediate</option>
@@ -266,9 +266,9 @@ export default function AssessmentPage() {
                 </div>
               </section>
 
-              <div className="flex items-center justify-between text-xs text-[#94A3B8] px-1">
+              <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 px-1">
                 <span>Multiple-Choice Technical Questions (7 Domains)</span>
-                <span className="font-mono-tabular text-[#F8FAFC]">
+                <span className="font-mono-tabular text-slate-900 dark:text-slate-100 font-medium">
                   {answeredCount} / {questions.length} answered
                 </span>
               </div>
@@ -277,15 +277,15 @@ export default function AssessmentPage() {
                 {questions.map((q, index) => (
                   <fieldset
                     key={q.id}
-                    className="rounded-xl bg-[#151C30] border border-slate-800 p-5 space-y-3"
+                    className="rounded-xl surface-card p-5 space-y-3"
                   >
-                    <div className="flex items-center justify-between gap-3 text-xs text-[#94A3B8]">
+                    <div className="flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
                       <span>
                         Question <span className="font-mono-tabular">{index + 1}</span> · {q.category}
                       </span>
                       <span>{q.difficulty}</span>
                     </div>
-                    <legend className="text-sm font-medium text-[#F8FAFC] leading-relaxed">
+                    <legend className="text-sm font-medium text-slate-900 dark:text-slate-50 leading-relaxed">
                       {q.question_text}
                     </legend>
                     <div className="space-y-2 pt-1">
@@ -296,8 +296,8 @@ export default function AssessmentPage() {
                             key={optIdx}
                             className={`flex items-start gap-3 rounded-lg border px-3.5 py-2.5 text-sm cursor-pointer transition-colors ${
                               checked
-                                ? 'bg-[#0B1020] border-[#22D3EE] text-[#F8FAFC]'
-                                : 'bg-[#0B1020]/60 border-slate-800 text-[#94A3B8] hover:border-slate-700 hover:text-[#F8FAFC]'
+                                ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-500 text-slate-900 dark:text-slate-50'
+                                : 'bg-slate-50 dark:bg-[#090D16] border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
                             }`}
                           >
                             <input
@@ -305,7 +305,7 @@ export default function AssessmentPage() {
                               name={`question-${q.id}`}
                               checked={checked}
                               onChange={() => selectAnswer(q.id, optIdx)}
-                              className="mt-1 accent-[#22D3EE]"
+                              className="mt-1 accent-indigo-600 dark:accent-indigo-400"
                             />
                             <span>{opt}</span>
                           </label>
@@ -320,7 +320,7 @@ export default function AssessmentPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-[#22D3EE] text-[#0B1020] hover:bg-[#38BDF8] disabled:opacity-60 transition-colors"
+                  className="btn-primary px-6 py-3"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>{submitting ? 'Grading & Saving...' : 'Submit Assessment'}</span>
@@ -331,31 +331,31 @@ export default function AssessmentPage() {
 
           {/* Previous Attempts */}
           {history.length > 0 && (
-            <section className="rounded-xl bg-[#151C30] border border-slate-800 p-6">
-              <h3 className="font-display text-sm font-semibold text-[#F8FAFC] mb-4">
+            <section className="rounded-xl surface-card p-6">
+              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-50 mb-4">
                 Assessment History
               </h3>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-800 text-[#94A3B8]">
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
                       <th className="py-2 pr-4 font-medium">Date</th>
                       <th className="py-2 pr-4 font-medium">Declared Level</th>
                       <th className="py-2 pr-4 font-medium text-right">Quiz Score</th>
                       <th className="py-2 font-medium text-right">Correct</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/70">
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
                     {history.map((item) => (
                       <tr key={item.id}>
-                        <td className="py-2.5 pr-4 text-[#94A3B8] font-mono-tabular">
+                        <td className="py-2.5 pr-4 text-slate-600 dark:text-slate-400 font-mono-tabular">
                           {item.created_at.slice(0, 10)}
                         </td>
-                        <td className="py-2.5 pr-4 text-[#F8FAFC]">{item.experience_level}</td>
-                        <td className="py-2.5 pr-4 text-right font-mono-tabular text-[#22D3EE]">
+                        <td className="py-2.5 pr-4 text-slate-900 dark:text-slate-100">{item.experience_level}</td>
+                        <td className="py-2.5 pr-4 text-right font-mono-tabular text-indigo-600 dark:text-indigo-400 font-medium">
                           {item.quiz_score_percentage}%
                         </td>
-                        <td className="py-2.5 text-right font-mono-tabular text-[#F8FAFC]">
+                        <td className="py-2.5 text-right font-mono-tabular text-slate-900 dark:text-slate-100">
                           {item.correct_count}/{item.total_questions}
                         </td>
                       </tr>

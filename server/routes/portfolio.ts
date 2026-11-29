@@ -1,7 +1,9 @@
 import { Router } from 'express';
-import { db } from '../database/db.ts';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
-import { mapPortfolioRow, validateHttpUrl } from '../utils/mappers.ts';
+import { and, desc, eq } from 'drizzle-orm';
+import { db } from '../../src/db/index.ts';
+import { portfolioProjects, studentProjects } from '../../src/db/schema.ts';
+import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
+import { mapPortfolioRow, safeJsonParse, validateHttpUrl } from '../utils/mappers.ts';
 
 const router = Router();
 
@@ -11,11 +13,13 @@ function toArray(val: unknown): string[] {
   return [];
 }
 
-router.get('/', requireAuth, (req: AuthenticatedRequest, res) => {
+router.get('/', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const rows = db
-      .prepare('SELECT * FROM portfolio_projects WHERE user_id = ? ORDER BY id DESC')
-      .all(req.user!.userId) as Array<Record<string, unknown>>;
+    const rows = await db
+      .select()
+      .from(portfolioProjects)
+      .where(eq(portfolioProjects.userId, req.user!.userId))
+      .orderBy(desc(portfolioProjects.id));
     res.json({ projects: rows.map(mapPortfolioRow) });
   } catch (err) {
     console.error('List portfolio error:', err);
@@ -23,7 +27,7 @@ router.get('/', requireAuth, (req: AuthenticatedRequest, res) => {
   }
 });
 
-router.post('/', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/', requireAuth, async (req: AuthRequest, res) => {
   try {
     const userId = req.user!.userId;
     const body = req.body ?? {};
@@ -55,40 +59,33 @@ router.post('/', requireAuth, (req: AuthenticatedRequest, res) => {
     }
 
     if (studentProjectId) {
-      const spOwned = db
-        .prepare('SELECT id FROM student_projects WHERE id = ? AND user_id = ?')
-        .get(studentProjectId, userId) as { id: number } | undefined;
-      if (!spOwned) {
+      const spOwned = await db
+        .select({ id: studentProjects.id })
+        .from(studentProjects)
+        .where(and(eq(studentProjects.id, studentProjectId), eq(studentProjects.userId, userId)))
+        .limit(1);
+      if (!spOwned[0]) {
         res.status(403).json({ error: 'Cannot link another user’s workspace project.' });
         return;
       }
     }
 
-    const insertRes = db
-      .prepare(`
-        INSERT INTO portfolio_projects (
-          user_id, student_project_id, title, description,
-          technologies_json, skills_demonstrated_json,
-          challenges_faced, what_learned, github_url, live_demo_url, completion_date
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `)
-      .run(
+    const [created] = await db
+      .insert(portfolioProjects)
+      .values({
         userId,
         studentProjectId,
         title,
         description,
-        JSON.stringify(technologies),
-        JSON.stringify(skillsDemonstrated),
+        technologiesJson: JSON.stringify(technologies),
+        skillsDemonstratedJson: JSON.stringify(skillsDemonstrated),
         challengesFaced,
         whatLearned,
         githubUrl,
         liveDemoUrl,
-        completionDate
-      );
-
-    const created = db
-      .prepare('SELECT * FROM portfolio_projects WHERE id = ?')
-      .get(Number(insertRes.lastInsertRowid)) as Record<string, unknown>;
+        completionDate,
+      })
+      .returning();
 
     res.status(201).json({ project: mapPortfolioRow(created) });
   } catch (err) {
@@ -97,7 +94,7 @@ router.post('/', requireAuth, (req: AuthenticatedRequest, res) => {
   }
 });
 
-router.put('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+router.put('/:id', requireAuth, async (req: AuthRequest, res) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
@@ -106,38 +103,42 @@ router.put('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
     }
 
     const userId = req.user!.userId;
-    const existing = db
-      .prepare('SELECT * FROM portfolio_projects WHERE id = ? AND user_id = ?')
-      .get(id, userId) as Record<string, unknown> | undefined;
+    const existingRows = await db
+      .select()
+      .from(portfolioProjects)
+      .where(and(eq(portfolioProjects.id, id), eq(portfolioProjects.userId, userId)))
+      .limit(1);
+
+    const existing = existingRows[0];
     if (!existing) {
       res.status(404).json({ error: 'Portfolio project not found.' });
       return;
     }
 
     const body = req.body ?? {};
-    const title = typeof body.title === 'string' ? body.title.trim() : String(existing.title);
+    const title = typeof body.title === 'string' ? body.title.trim() : existing.title;
     const description =
-      typeof body.description === 'string' ? body.description.trim() : String(existing.description);
+      typeof body.description === 'string' ? body.description.trim() : existing.description;
     const technologies =
-      body.technologies !== undefined ? toArray(body.technologies) : JSON.parse(String(existing.technologies_json));
+      body.technologies !== undefined
+        ? toArray(body.technologies)
+        : safeJsonParse<string[]>(existing.technologiesJson, []);
     const skillsDemonstrated =
       body.skills_demonstrated !== undefined
         ? toArray(body.skills_demonstrated)
-        : JSON.parse(String(existing.skills_demonstrated_json));
+        : safeJsonParse<string[]>(existing.skillsDemonstratedJson, []);
     const challengesFaced =
-      typeof body.challenges_faced === 'string'
-        ? body.challenges_faced.trim()
-        : String(existing.challenges_faced);
+      typeof body.challenges_faced === 'string' ? body.challenges_faced.trim() : existing.challengesFaced;
     const whatLearned =
-      typeof body.what_learned === 'string' ? body.what_learned.trim() : String(existing.what_learned);
+      typeof body.what_learned === 'string' ? body.what_learned.trim() : existing.whatLearned;
     const githubUrl =
-      typeof body.github_url === 'string' ? body.github_url.trim() : String(existing.github_url);
+      typeof body.github_url === 'string' ? body.github_url.trim() : existing.githubUrl;
     const liveDemoUrl =
-      typeof body.live_demo_url === 'string' ? body.live_demo_url.trim() : String(existing.live_demo_url);
+      typeof body.live_demo_url === 'string' ? body.live_demo_url.trim() : existing.liveDemoUrl;
     const completionDate =
       typeof body.completion_date === 'string' && body.completion_date.trim()
         ? body.completion_date.trim()
-        : String(existing.completion_date);
+        : existing.completionDate;
 
     if (!title || !description) {
       res.status(400).json({ error: 'Project title and description are required.' });
@@ -148,28 +149,21 @@ router.put('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
       return;
     }
 
-    db.prepare(`
-      UPDATE portfolio_projects SET
-        title = ?, description = ?, technologies_json = ?, skills_demonstrated_json = ?,
-        challenges_faced = ?, what_learned = ?, github_url = ?, live_demo_url = ?, completion_date = ?
-      WHERE id = ? AND user_id = ?
-    `).run(
-      title,
-      description,
-      JSON.stringify(technologies),
-      JSON.stringify(skillsDemonstrated),
-      challengesFaced,
-      whatLearned,
-      githubUrl,
-      liveDemoUrl,
-      completionDate,
-      id,
-      userId
-    );
-
-    const updated = db
-      .prepare('SELECT * FROM portfolio_projects WHERE id = ?')
-      .get(id) as Record<string, unknown>;
+    const [updated] = await db
+      .update(portfolioProjects)
+      .set({
+        title,
+        description,
+        technologiesJson: JSON.stringify(technologies),
+        skillsDemonstratedJson: JSON.stringify(skillsDemonstrated),
+        challengesFaced,
+        whatLearned,
+        githubUrl,
+        liveDemoUrl,
+        completionDate,
+      })
+      .where(and(eq(portfolioProjects.id, id), eq(portfolioProjects.userId, userId)))
+      .returning();
 
     res.json({ project: mapPortfolioRow(updated) });
   } catch (err) {
@@ -178,7 +172,7 @@ router.put('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
   }
 });
 
-router.delete('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+router.delete('/:id', requireAuth, async (req: AuthRequest, res) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
@@ -186,11 +180,12 @@ router.delete('/:id', requireAuth, (req: AuthenticatedRequest, res) => {
       return;
     }
 
-    const result = db
-      .prepare('DELETE FROM portfolio_projects WHERE id = ? AND user_id = ?')
-      .run(id, req.user!.userId);
+    const deleted = await db
+      .delete(portfolioProjects)
+      .where(and(eq(portfolioProjects.id, id), eq(portfolioProjects.userId, req.user!.userId)))
+      .returning({ id: portfolioProjects.id });
 
-    if (result.changes === 0) {
+    if (deleted.length === 0) {
       res.status(404).json({ error: 'Portfolio project not found.' });
       return;
     }

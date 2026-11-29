@@ -1,42 +1,50 @@
 import { Router } from 'express';
-import { db } from '../database/db.ts';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
+import { asc, desc, eq } from 'drizzle-orm';
+import { db } from '../../src/db/index.ts';
+import { roadmaps, roadmapTasks } from '../../src/db/schema.ts';
+import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
 import { mapRoadmapTaskRow } from '../utils/mappers.ts';
 import { calculateCompletionPercentage } from '../../src/utils/careerLogic.ts';
 
 const router = Router();
 
-router.get('/', requireAuth, (req: AuthenticatedRequest, res) => {
+router.get('/', requireAuth, async (req: AuthRequest, res) => {
   try {
     const userId = req.user!.userId;
-    const roadmapRow = db
-      .prepare('SELECT * FROM roadmaps WHERE user_id = ? ORDER BY id DESC LIMIT 1')
-      .get(userId) as Record<string, unknown> | undefined;
+    const roadmapRows = await db
+      .select()
+      .from(roadmaps)
+      .where(eq(roadmaps.userId, userId))
+      .orderBy(desc(roadmaps.id))
+      .limit(1);
 
+    const roadmapRow = roadmapRows[0];
     if (!roadmapRow) {
       res.json({ roadmap: null });
       return;
     }
 
-    const taskRows = db
-      .prepare('SELECT * FROM roadmap_tasks WHERE roadmap_id = ? ORDER BY phase_number ASC, id ASC')
-      .all(Number(roadmapRow.id)) as Array<Record<string, unknown>>;
+    const taskRows = await db
+      .select()
+      .from(roadmapTasks)
+      .where(eq(roadmapTasks.roadmapId, roadmapRow.id))
+      .orderBy(asc(roadmapTasks.phaseNumber), asc(roadmapTasks.id));
 
     const tasks = taskRows.map(mapRoadmapTaskRow);
     const completedCount = tasks.filter((t) => t.is_completed).length;
 
     res.json({
       roadmap: {
-        id: Number(roadmapRow.id),
-        user_id: Number(roadmapRow.user_id),
-        career_title: String(roadmapRow.career_title),
-        title: String(roadmapRow.title),
-        total_weeks: Number(roadmapRow.total_weeks),
-        source: String(roadmapRow.source),
-        source_note: String(roadmapRow.source_note),
+        id: roadmapRow.id,
+        user_id: roadmapRow.userId,
+        career_title: roadmapRow.careerTitle,
+        title: roadmapRow.title,
+        total_weeks: roadmapRow.totalWeeks,
+        source: roadmapRow.source,
+        source_note: roadmapRow.sourceNote,
         tasks,
         completion_percentage: calculateCompletionPercentage(completedCount, tasks.length),
-        created_at: String(roadmapRow.created_at),
+        created_at: roadmapRow.createdAt.toISOString(),
       },
     });
   } catch (err) {
@@ -45,7 +53,7 @@ router.get('/', requireAuth, (req: AuthenticatedRequest, res) => {
   }
 });
 
-router.put('/tasks/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+router.put('/tasks/:id', requireAuth, async (req: AuthRequest, res) => {
   try {
     const taskId = Number(req.params.id);
     if (!Number.isInteger(taskId) || taskId <= 0) {
@@ -54,34 +62,40 @@ router.put('/tasks/:id', requireAuth, (req: AuthenticatedRequest, res) => {
     }
 
     const userId = req.user!.userId;
-    const taskRow = db
-      .prepare(`
-        SELECT rt.*, r.user_id
-        FROM roadmap_tasks rt
-        JOIN roadmaps r ON r.id = rt.roadmap_id
-        WHERE rt.id = ?
-      `)
-      .get(taskId) as (Record<string, unknown> & { user_id: number }) | undefined;
+    const joined = await db
+      .select({
+        task: roadmapTasks,
+        ownerUserId: roadmaps.userId,
+      })
+      .from(roadmapTasks)
+      .innerJoin(roadmaps, eq(roadmaps.id, roadmapTasks.roadmapId))
+      .where(eq(roadmapTasks.id, taskId))
+      .limit(1);
 
-    if (!taskRow || Number(taskRow.user_id) !== userId) {
+    if (!joined[0] || joined[0].ownerUserId !== userId) {
       res.status(404).json({ error: 'Roadmap task not found.' });
       return;
     }
 
+    const currentTask = joined[0].task;
     const nextCompleted =
       typeof req.body?.is_completed === 'boolean'
         ? req.body.is_completed
-        : !Boolean(taskRow.is_completed);
+        : !currentTask.isCompleted;
 
-    db.prepare('UPDATE roadmap_tasks SET is_completed = ?, completed_at = ? WHERE id = ?').run(
-      nextCompleted ? 1 : 0,
-      nextCompleted ? new Date().toISOString() : null,
-      taskId
-    );
+    await db
+      .update(roadmapTasks)
+      .set({
+        isCompleted: nextCompleted,
+        completedAt: nextCompleted ? new Date() : null,
+      })
+      .where(eq(roadmapTasks.id, taskId));
 
-    const allTasksRows = db
-      .prepare('SELECT * FROM roadmap_tasks WHERE roadmap_id = ? ORDER BY phase_number ASC, id ASC')
-      .all(Number(taskRow.roadmap_id)) as Array<Record<string, unknown>>;
+    const allTasksRows = await db
+      .select()
+      .from(roadmapTasks)
+      .where(eq(roadmapTasks.roadmapId, currentTask.roadmapId))
+      .orderBy(asc(roadmapTasks.phaseNumber), asc(roadmapTasks.id));
 
     const tasks = allTasksRows.map(mapRoadmapTaskRow);
     const completedCount = tasks.filter((t) => t.is_completed).length;

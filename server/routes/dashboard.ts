@@ -1,6 +1,20 @@
 import { Router } from 'express';
-import { db } from '../database/db.ts';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
+import { asc, desc, eq, sql } from 'drizzle-orm';
+import { db } from '../../src/db/index.ts';
+import {
+  careerAnalyses,
+  careers,
+  portfolioProjects,
+  projects,
+  projectTasks,
+  roadmaps,
+  roadmapTasks,
+  skillAssessments,
+  studentProfiles,
+  studentProjects,
+} from '../../src/db/schema.ts';
+import { ensureCatalogSeeded } from '../../src/db/seed.ts';
+import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
 import {
   mapAssessmentResultRow,
   mapCareerRow,
@@ -15,84 +29,104 @@ import type { CareerAnalysisData, DashboardSummary } from '../../src/types/devor
 
 const router = Router();
 
-router.get('/dashboard', requireAuth, (req: AuthenticatedRequest, res) => {
+router.get('/dashboard', requireAuth, async (req: AuthRequest, res) => {
   try {
+    await ensureCatalogSeeded();
     const userId = req.user!.userId;
 
-    const profileRow = db
-      .prepare('SELECT * FROM student_profiles WHERE user_id = ?')
-      .get(userId) as Record<string, unknown> | undefined;
-    const profile = profileRow ? mapProfileRow(profileRow) : null;
+    const profileRows = await db
+      .select()
+      .from(studentProfiles)
+      .where(eq(studentProfiles.userId, userId))
+      .limit(1);
+    const profile = profileRows[0] ? mapProfileRow(profileRows[0]) : null;
 
     let selectedCareer = null;
     if (profile?.selected_career_id) {
-      const cRow = db
-        .prepare('SELECT * FROM careers WHERE id = ?')
-        .get(profile.selected_career_id) as Record<string, unknown> | undefined;
-      if (cRow) selectedCareer = mapCareerRow(cRow);
+      const cRows = await db
+        .select()
+        .from(careers)
+        .where(eq(careers.id, profile.selected_career_id))
+        .limit(1);
+      if (cRows[0]) selectedCareer = mapCareerRow(cRows[0]);
     }
 
-    const assessmentRow = db
-      .prepare('SELECT * FROM skill_assessments WHERE user_id = ? ORDER BY id DESC LIMIT 1')
-      .get(userId) as Record<string, unknown> | undefined;
-    const latestAssessment = assessmentRow ? mapAssessmentResultRow(assessmentRow) : null;
+    const assessmentRows = await db
+      .select()
+      .from(skillAssessments)
+      .where(eq(skillAssessments.userId, userId))
+      .orderBy(desc(skillAssessments.id))
+      .limit(1);
+    const latestAssessment = assessmentRows[0] ? mapAssessmentResultRow(assessmentRows[0]) : null;
 
-    const analysisRow = db
-      .prepare('SELECT * FROM career_analyses WHERE user_id = ? ORDER BY id DESC LIMIT 1')
-      .get(userId) as Record<string, unknown> | undefined;
+    const analysisRows = await db
+      .select()
+      .from(careerAnalyses)
+      .where(eq(careerAnalyses.userId, userId))
+      .orderBy(desc(careerAnalyses.id))
+      .limit(1);
+    const analysisRow = analysisRows[0];
     const latestAnalysis = analysisRow
       ? {
-          ...safeJsonParse<CareerAnalysisData>(analysisRow.analysis_json, null as unknown as CareerAnalysisData),
-          id: Number(analysisRow.id),
-          created_at: String(analysisRow.created_at),
+          ...safeJsonParse<CareerAnalysisData>(analysisRow.analysisJson, null as unknown as CareerAnalysisData),
+          id: analysisRow.id,
+          created_at: analysisRow.createdAt.toISOString(),
         }
       : null;
 
-    const roadmapRow = db
-      .prepare('SELECT * FROM roadmaps WHERE user_id = ? ORDER BY id DESC LIMIT 1')
-      .get(userId) as Record<string, unknown> | undefined;
-    const roadmapTasks = roadmapRow
-      ? (
-          db
-            .prepare('SELECT * FROM roadmap_tasks WHERE roadmap_id = ? ORDER BY phase_number ASC, id ASC')
-            .all(Number(roadmapRow.id)) as Array<Record<string, unknown>>
-        ).map(mapRoadmapTaskRow)
+    const roadmapRows = await db
+      .select()
+      .from(roadmaps)
+      .where(eq(roadmaps.userId, userId))
+      .orderBy(desc(roadmaps.id))
+      .limit(1);
+    const roadmapRow = roadmapRows[0];
+
+    const roadmapTaskRows = roadmapRow
+      ? await db
+          .select()
+          .from(roadmapTasks)
+          .where(eq(roadmapTasks.roadmapId, roadmapRow.id))
+          .orderBy(asc(roadmapTasks.phaseNumber), asc(roadmapTasks.id))
       : [];
+    const mappedRoadmapTasks = roadmapTaskRows.map(mapRoadmapTaskRow);
 
-    const completedRoadmapTasks = roadmapTasks.filter((t) => t.is_completed).length;
+    const completedRoadmapTasks = mappedRoadmapTasks.filter((t) => t.is_completed).length;
     const upcomingMilestones = Array.from(
-      new Set(roadmapTasks.filter((t) => !t.is_completed).map((t) => t.milestone))
+      new Set(mappedRoadmapTasks.filter((t) => !t.is_completed).map((t) => t.milestone))
     ).slice(0, 4);
-    const nextRoadmapTask = roadmapTasks.find((t) => !t.is_completed) ?? null;
+    const nextRoadmapTask = mappedRoadmapTasks.find((t) => !t.is_completed) ?? null;
 
-    const spRows = db
-      .prepare(`
-        SELECT sp.*, p.title, p.category, p.difficulty, p.estimated_duration,
-               p.description, p.technologies_json, p.required_skills_json
-        FROM student_projects sp
-        JOIN projects p ON p.id = sp.project_id
-        WHERE sp.user_id = ?
-        ORDER BY sp.started_at DESC, sp.id DESC
-      `)
-      .all(userId) as Array<Record<string, unknown>>;
+    const spJoined = await db
+      .select({
+        sp: studentProjects,
+        project: projects,
+      })
+      .from(studentProjects)
+      .innerJoin(projects, eq(projects.id, studentProjects.projectId))
+      .where(eq(studentProjects.userId, userId))
+      .orderBy(desc(studentProjects.startedAt), desc(studentProjects.id));
 
-    const allBuilds = spRows.map((row) => {
-      const tasks = (
-        db
-          .prepare('SELECT * FROM project_tasks WHERE student_project_id = ? ORDER BY step_order ASC, id ASC')
-          .all(Number(row.id)) as Array<Record<string, unknown>>
-      ).map(mapProjectTaskRow);
-      return mapStudentProjectRow(row, tasks);
-    });
+    const allBuilds = [];
+    for (const row of spJoined) {
+      const ptRows = await db
+        .select()
+        .from(projectTasks)
+        .where(eq(projectTasks.studentProjectId, row.sp.id))
+        .orderBy(asc(projectTasks.stepOrder), asc(projectTasks.id));
+      allBuilds.push(
+        mapStudentProjectRow(row.sp, row.project, ptRows.map(mapProjectTaskRow))
+      );
+    }
 
     const activeProjects = allBuilds.filter((b) => b.status === 'active');
     const completedProjects = allBuilds.filter((b) => b.status === 'completed');
 
-    const portfolioCountRow = db
-      .prepare('SELECT COUNT(*) as count FROM portfolio_projects WHERE user_id = ?')
-      .get(userId) as { count: number };
+    const [{ count: portfolioCount }] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(portfolioProjects)
+      .where(eq(portfolioProjects.userId, userId));
 
-    // Determine single concrete recommended next action
     let recommendedNextAction = {
       title: 'Complete Student Onboarding',
       description: 'Tell Devora your academic background, skills, and target role to unlock tailored guidance.',
@@ -173,11 +207,11 @@ router.get('/dashboard', requireAuth, (req: AuthenticatedRequest, res) => {
       latestAssessment,
       latestAnalysis,
       roadmap: {
-        id: roadmapRow ? Number(roadmapRow.id) : null,
-        title: roadmapRow ? String(roadmapRow.title) : 'No roadmap generated yet',
-        totalTasks: roadmapTasks.length,
+        id: roadmapRow ? roadmapRow.id : null,
+        title: roadmapRow ? roadmapRow.title : 'No roadmap generated yet',
+        totalTasks: mappedRoadmapTasks.length,
         completedTasks: completedRoadmapTasks,
-        completionPercentage: calculateCompletionPercentage(completedRoadmapTasks, roadmapTasks.length),
+        completionPercentage: calculateCompletionPercentage(completedRoadmapTasks, mappedRoadmapTasks.length),
         upcomingMilestones,
         nextTask: nextRoadmapTask,
       },
@@ -186,7 +220,7 @@ router.get('/dashboard', requireAuth, (req: AuthenticatedRequest, res) => {
         completed: completedProjects,
         totalBuilds: allBuilds.length,
       },
-      portfolioCount: Number(portfolioCountRow.count),
+      portfolioCount,
       recommendedNextAction,
       recentActivity: recentActivity.sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 5),
     };
@@ -198,24 +232,29 @@ router.get('/dashboard', requireAuth, (req: AuthenticatedRequest, res) => {
   }
 });
 
-router.get('/analytics', requireAuth, (req: AuthenticatedRequest, res) => {
+router.get('/analytics', requireAuth, async (req: AuthRequest, res) => {
   try {
     const userId = req.user!.userId;
 
-    const roadmapRow = db
-      .prepare('SELECT * FROM roadmaps WHERE user_id = ? ORDER BY id DESC LIMIT 1')
-      .get(userId) as Record<string, unknown> | undefined;
+    const roadmapRows = await db
+      .select()
+      .from(roadmaps)
+      .where(eq(roadmaps.userId, userId))
+      .orderBy(desc(roadmaps.id))
+      .limit(1);
+    const roadmapRow = roadmapRows[0];
 
-    const roadmapTasks = roadmapRow
-      ? (
-          db
-            .prepare('SELECT * FROM roadmap_tasks WHERE roadmap_id = ? ORDER BY phase_number ASC, id ASC')
-            .all(Number(roadmapRow.id)) as Array<Record<string, unknown>>
-        ).map(mapRoadmapTaskRow)
+    const roadmapTaskRows = roadmapRow
+      ? await db
+          .select()
+          .from(roadmapTasks)
+          .where(eq(roadmapTasks.roadmapId, roadmapRow.id))
+          .orderBy(asc(roadmapTasks.phaseNumber), asc(roadmapTasks.id))
       : [];
+    const mappedRoadmapTasks = roadmapTaskRows.map(mapRoadmapTaskRow);
 
     const phaseBreakdownMap = new Map<number, { phase: string; completed: number; remaining: number }>();
-    for (const t of roadmapTasks) {
+    for (const t of mappedRoadmapTasks) {
       const existing = phaseBreakdownMap.get(t.phase_number) ?? {
         phase: `Phase ${t.phase_number}`,
         completed: 0,
@@ -226,42 +265,45 @@ router.get('/analytics', requireAuth, (req: AuthenticatedRequest, res) => {
       phaseBreakdownMap.set(t.phase_number, existing);
     }
 
-    const assessmentHistory = (
-      db
-        .prepare('SELECT * FROM skill_assessments WHERE user_id = ? ORDER BY id ASC')
-        .all(userId) as Array<Record<string, unknown>>
-    ).map(mapAssessmentResultRow);
+    const assessmentRows = await db
+      .select()
+      .from(skillAssessments)
+      .where(eq(skillAssessments.userId, userId))
+      .orderBy(asc(skillAssessments.id));
+    const assessmentHistory = assessmentRows.map(mapAssessmentResultRow);
 
-    const spRows = db
-      .prepare(`
-        SELECT sp.*, p.title, p.category, p.difficulty, p.estimated_duration,
-               p.description, p.technologies_json, p.required_skills_json
-        FROM student_projects sp
-        JOIN projects p ON p.id = sp.project_id
-        WHERE sp.user_id = ?
-        ORDER BY sp.started_at DESC
-      `)
-      .all(userId) as Array<Record<string, unknown>>;
+    const spJoined = await db
+      .select({
+        sp: studentProjects,
+        project: projects,
+      })
+      .from(studentProjects)
+      .innerJoin(projects, eq(projects.id, studentProjects.projectId))
+      .where(eq(studentProjects.userId, userId))
+      .orderBy(desc(studentProjects.startedAt));
 
-    const projectBuilds = spRows.map((row) => {
-      const tasks = (
-        db
-          .prepare('SELECT * FROM project_tasks WHERE student_project_id = ? ORDER BY step_order ASC, id ASC')
-          .all(Number(row.id)) as Array<Record<string, unknown>>
-      ).map(mapProjectTaskRow);
-      return mapStudentProjectRow(row, tasks);
-    });
+    const projectBuilds = [];
+    for (const row of spJoined) {
+      const ptRows = await db
+        .select()
+        .from(projectTasks)
+        .where(eq(projectTasks.studentProjectId, row.sp.id))
+        .orderBy(asc(projectTasks.stepOrder), asc(projectTasks.id));
+      projectBuilds.push(
+        mapStudentProjectRow(row.sp, row.project, ptRows.map(mapProjectTaskRow))
+      );
+    }
 
-    const completedRoadmap = roadmapTasks.filter((t) => t.is_completed).length;
+    const completedRoadmap = mappedRoadmapTasks.filter((t) => t.is_completed).length;
 
     res.json({
       roadmapStats: {
         completedTasks: completedRoadmap,
-        remainingTasks: roadmapTasks.length - completedRoadmap,
-        totalTasks: roadmapTasks.length,
-        completionPercentage: calculateCompletionPercentage(completedRoadmap, roadmapTasks.length),
+        remainingTasks: mappedRoadmapTasks.length - completedRoadmap,
+        totalTasks: mappedRoadmapTasks.length,
+        completionPercentage: calculateCompletionPercentage(completedRoadmap, mappedRoadmapTasks.length),
         phaseBreakdown: Array.from(phaseBreakdownMap.values()),
-        milestonesCompleted: roadmapTasks.filter((t) => t.is_completed).map((t) => t.milestone),
+        milestonesCompleted: mappedRoadmapTasks.filter((t) => t.is_completed).map((t) => t.milestone),
       },
       projectStats: {
         activeCount: projectBuilds.filter((p) => p.status === 'active').length,

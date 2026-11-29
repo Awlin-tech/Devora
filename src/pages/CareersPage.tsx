@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Search } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api, getApiErrorMessage } from '../services/api';
@@ -56,7 +57,7 @@ export default function CareersPage() {
   const content = (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <p className="text-sm text-[#94A3B8] max-w-2xl">
+        <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
           Explore core technology career tracks. Recommendations are provided as structured guidance to help you focus—select a role to unlock targeted skill-gap analysis and project roadmaps.
         </p>
       </div>
@@ -64,18 +65,18 @@ export default function CareersPage() {
       {/* Filter Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-sm">
-          <Search className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search career or skill (e.g. Python, React)"
             aria-label="Search careers"
-            className="w-full rounded-xl bg-[#151C30] border border-slate-800 pl-10 pr-4 py-2 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#22D3EE]"
+            className="input-field pl-10 py-2"
           />
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#151C30] border border-slate-800 overflow-x-auto">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 overflow-x-auto">
           {['All', 'Beginner-Friendly', 'Intermediate', 'Advanced'].map((level) => (
             <button
               key={level}
@@ -83,8 +84,8 @@ export default function CareersPage() {
               onClick={() => setDifficultyFilter(level)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                 difficultyFilter === level
-                  ? 'bg-[#22D3EE] text-[#0B1020]'
-                  : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                  ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               {level}
@@ -96,16 +97,16 @@ export default function CareersPage() {
       {loading ? (
         <div className="grid md:grid-cols-2 gap-5">
           {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="h-56 rounded-xl bg-[#151C30] border border-slate-800 animate-pulse" />
+            <div key={n} className="h-56 rounded-xl surface-card animate-pulse" />
           ))}
         </div>
       ) : error ? (
-        <div className="rounded-xl border border-red-500/40 bg-red-950/30 p-6 text-sm text-red-200">
+        <div className="rounded-xl border border-red-500/40 bg-red-50 dark:bg-red-950/30 p-6 text-sm text-red-700 dark:text-red-200">
           {error}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-xl bg-[#151C30] border border-slate-800 p-8 text-center">
-          <p className="text-sm text-[#94A3B8]">No careers match your current filter.</p>
+        <div className="rounded-xl surface-card p-8 text-center">
+          <p className="text-sm text-slate-600 dark:text-slate-400">No careers match your current filter.</p>
         </div>
       ) : (
         <div className="grid md:grid-cols-2 gap-5">
@@ -114,17 +115,19 @@ export default function CareersPage() {
             return (
               <article
                 key={career.id}
-                className={`rounded-xl bg-[#151C30] border p-6 flex flex-col justify-between transition-colors ${
-                  isSelected ? 'border-[#22D3EE]/70' : 'border-slate-800 hover:border-slate-700'
+                className={`rounded-xl bg-white dark:bg-[#111827] border p-6 flex flex-col justify-between shadow-sm dark:shadow-none transition-colors ${
+                  isSelected
+                    ? 'border-indigo-500 dark:border-indigo-400'
+                    : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
                 <div>
                   <div className="flex items-start justify-between gap-4 mb-2">
-                    <h2 className="font-display text-lg font-semibold text-[#F8FAFC]">
+                    <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-50">
                       {career.title}
                     </h2>
                     {isSelected && (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[#22D3EE] shrink-0">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-600 dark:text-teal-400 shrink-0">
                         <Check className="w-3.5 h-3.5" />
                         <span>Target Role</span>
                       </span>
@@ -132,7 +135,7 @@ export default function CareersPage() {
                   </div>
 
                   {/* Unboxed zero-pill metadata */}
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#94A3B8] mb-3">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-3">
                     <span>{career.difficulty_level}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono-tabular">~{career.average_timeline_weeks} weeks</span>
@@ -140,26 +143,26 @@ export default function CareersPage() {
                     <span>{career.popular_technologies.slice(0, 3).join(', ')}</span>
                   </div>
 
-                  <p className="text-sm text-[#94A3B8] leading-relaxed mb-4">
+                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-4">
                     {career.short_description}
                   </p>
 
-                  <div className="space-y-1.5 text-xs text-[#94A3B8] mb-5">
+                  <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-400 mb-5">
                     <p>
-                      <span className="text-[#F8FAFC] font-medium">Required skills: </span>
+                      <span className="text-slate-900 dark:text-slate-100 font-medium">Required skills: </span>
                       {career.required_skills.join(', ')}
                     </p>
                     <p>
-                      <span className="text-[#F8FAFC] font-medium">Beginner project: </span>
+                      <span className="text-slate-900 dark:text-slate-100 font-medium">Beginner project: </span>
                       {career.beginner_project_examples[0]}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-800/80">
+                <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-200 dark:border-slate-800/80">
                   <Link
                     to={`/careers/${career.id}`}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#22D3EE] hover:underline whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap"
                   >
                     <span>View full details</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -172,8 +175,8 @@ export default function CareersPage() {
                       onClick={() => handleSelectCareer(career.id)}
                       className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                         isSelected
-                          ? 'bg-slate-800 text-[#94A3B8] cursor-default'
-                          : 'bg-[#22D3EE] text-[#0B1020] hover:bg-[#38BDF8]'
+                          ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-default'
+                          : 'bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400 text-white'
                       }`}
                     >
                       {isSelected
@@ -185,7 +188,7 @@ export default function CareersPage() {
                   ) : (
                     <Link
                       to="/register"
-                      className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#22D3EE] text-[#0B1020] hover:bg-[#38BDF8] whitespace-nowrap"
+                      className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 text-white whitespace-nowrap"
                     >
                       Get Started
                     </Link>
@@ -201,25 +204,28 @@ export default function CareersPage() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-[#0B1020] text-[#F8FAFC] flex flex-col">
-        <header className="border-b border-slate-800/80 px-6 py-4 flex items-center justify-between max-w-7xl w-full mx-auto">
-          <Link to="/" className="font-display text-xl font-bold tracking-tight text-[#F8FAFC]">
-            DEVORA
-          </Link>
-          <div className="flex items-center gap-4">
-            <Link to="/login" className="text-sm font-medium text-[#94A3B8] hover:text-[#F8FAFC]">
-              Login
+      <div className="min-h-screen bg-slate-50 dark:bg-[#090D16] text-slate-900 dark:text-slate-50 flex flex-col transition-colors duration-200">
+        <header className="border-b border-slate-200 dark:border-slate-800/80 bg-white/80 dark:bg-[#090D16]/80">
+          <div className="px-6 py-4 flex items-center justify-between max-w-7xl w-full mx-auto">
+            <Link to="/" className="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+              DEVORA
             </Link>
-            <Link
-              to="/register"
-              className="px-4 py-2 rounded-lg text-sm font-semibold bg-[#22D3EE] text-[#0B1020] hover:bg-[#38BDF8]"
-            >
-              Get Started
-            </Link>
+            <div className="flex items-center gap-3">
+              <ThemeToggle />
+              <Link to="/login" className="text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100">
+                Login
+              </Link>
+              <Link
+                to="/register"
+                className="px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 text-white"
+              >
+                Get Started
+              </Link>
+            </div>
           </div>
         </header>
         <main className="max-w-7xl w-full mx-auto px-6 py-8">
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#F8FAFC] mb-4">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-50 mb-4">
             Technology Career Explorer
           </h1>
           {content}

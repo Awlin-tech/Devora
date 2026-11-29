@@ -1,7 +1,22 @@
 import { Router } from 'express';
-import { db } from '../database/db.ts';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
-import { generateCareerAnalysisWithAi, generateRoadmapWithAi } from '../services/aiService.ts';
+import { asc, desc, eq, sql } from 'drizzle-orm';
+import { db } from '../../src/db/index.ts';
+import {
+  careerAnalyses,
+  careers,
+  projects,
+  roadmaps,
+  roadmapTasks,
+  skillAssessments,
+  studentProfiles,
+} from '../../src/db/schema.ts';
+import { ensureCatalogSeeded } from '../../src/db/seed.ts';
+import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
+import {
+  generateCareerAnalysisWithAi,
+  generateCareerMarketSearch,
+  generateRoadmapWithAi,
+} from '../services/aiService.ts';
 import {
   mapAssessmentResultRow,
   mapCareerRow,
@@ -15,41 +30,89 @@ import type { CareerAnalysisData } from '../../src/types/devora.ts';
 
 const router = Router();
 
-function getStudentTargetCareer(profileRow: Record<string, unknown>, overrideCareerId?: number) {
+async function getStudentTargetCareer(
+  profileRow: typeof studentProfiles.$inferSelect,
+  overrideCareerId?: number
+) {
   const profile = mapProfileRow(profileRow);
   const targetId = overrideCareerId || profile.selected_career_id;
-  let careerRow: Record<string, unknown> | undefined;
+  let careerRow: typeof careers.$inferSelect | undefined;
 
   if (targetId) {
-    careerRow = db.prepare('SELECT * FROM careers WHERE id = ?').get(targetId) as
-      | Record<string, unknown>
-      | undefined;
+    const rows = await db.select().from(careers).where(eq(careers.id, targetId)).limit(1);
+    careerRow = rows[0];
   }
   if (!careerRow && profile.preferred_roles.length > 0) {
-    careerRow = db
-      .prepare('SELECT * FROM careers WHERE LOWER(title) = LOWER(?)')
-      .get(profile.preferred_roles[0]) as Record<string, unknown> | undefined;
+    const rows = await db
+      .select()
+      .from(careers)
+      .where(sql`LOWER(${careers.title}) = LOWER(${profile.preferred_roles[0]})`)
+      .limit(1);
+    careerRow = rows[0];
   }
   if (!careerRow) {
-    careerRow = db.prepare('SELECT * FROM careers ORDER BY id ASC LIMIT 1').get() as
-      | Record<string, unknown>
-      | undefined;
+    const rows = await db.select().from(careers).orderBy(asc(careers.id)).limit(1);
+    careerRow = rows[0];
   }
   return { profile, career: careerRow ? mapCareerRow(careerRow) : null };
 }
 
-router.get('/latest-analysis', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/market-search', async (req, res) => {
   try {
-    const row = db
-      .prepare('SELECT * FROM career_analyses WHERE user_id = ? ORDER BY id DESC LIMIT 1')
-      .get(req.user!.userId) as Record<string, unknown> | undefined;
+    const careerTitle = typeof req.body?.careerTitle === 'string' ? req.body.careerTitle.trim() : '';
+    const focusQuery = typeof req.body?.focusQuery === 'string' ? req.body.focusQuery.trim() : '';
 
+    if (!careerTitle || careerTitle.length < 2 || careerTitle.length > 120) {
+      res.status(400).json({ error: 'Please specify a valid career title (2–120 characters).' });
+      return;
+    }
+
+    const result = await generateCareerMarketSearch(careerTitle, focusQuery);
+    res.json({ insight: result });
+  } catch (err) {
+    console.error('Market search grounding error:', err);
+    const rawMsg = err instanceof Error ? err.message : String(err);
+
+    if (rawMsg.includes('not configured')) {
+      res.status(503).json({ error: 'Gemini API key is not configured in Settings > Secrets.' });
+      return;
+    }
+    if (rawMsg.includes('429') || rawMsg.includes('RESOURCE_EXHAUSTED')) {
+      res.status(429).json({
+        error:
+          'Live Google Search quota has been reached for the current API key. Please wait a moment and try again, or update your billing-enabled key in Settings > Secrets.',
+      });
+      return;
+    }
+    if (rawMsg.includes('403') || rawMsg.includes('PERMISSION_DENIED') || rawMsg.includes('API_KEY_INVALID')) {
+      res.status(403).json({
+        error: 'Gemini API key permission check failed. Please verify your API key in Settings > Secrets.',
+      });
+      return;
+    }
+
+    res.status(502).json({
+      error: 'Unable to complete live Google Search grounding right now. Please try again shortly.',
+    });
+  }
+});
+
+router.get('/latest-analysis', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const rows = await db
+      .select()
+      .from(careerAnalyses)
+      .where(eq(careerAnalyses.userId, req.user!.userId))
+      .orderBy(desc(careerAnalyses.id))
+      .limit(1);
+
+    const row = rows[0];
     if (!row) {
       res.json({ analysis: null });
       return;
     }
 
-    const parsed = safeJsonParse<CareerAnalysisData | null>(row.analysis_json, null);
+    const parsed = safeJsonParse<CareerAnalysisData | null>(row.analysisJson, null);
     if (!parsed) {
       res.json({ analysis: null });
       return;
@@ -58,8 +121,8 @@ router.get('/latest-analysis', requireAuth, (req: AuthenticatedRequest, res) => 
     res.json({
       analysis: {
         ...parsed,
-        id: Number(row.id),
-        created_at: String(row.created_at),
+        id: row.id,
+        created_at: row.createdAt.toISOString(),
       },
     });
   } catch (err) {
@@ -68,33 +131,40 @@ router.get('/latest-analysis', requireAuth, (req: AuthenticatedRequest, res) => 
   }
 });
 
-router.post('/career-analysis', requireAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/career-analysis', requireAuth, async (req: AuthRequest, res) => {
   try {
+    await ensureCatalogSeeded();
     const userId = req.user!.userId;
     const overrideCareerId = req.body?.career_id ? Number(req.body.career_id) : undefined;
 
-    const profileRow = db
-      .prepare('SELECT * FROM student_profiles WHERE user_id = ?')
-      .get(userId) as Record<string, unknown> | undefined;
+    const profileRows = await db
+      .select()
+      .from(studentProfiles)
+      .where(eq(studentProfiles.userId, userId))
+      .limit(1);
+    const profileRow = profileRows[0];
     if (!profileRow) {
       res.status(400).json({ error: 'Please complete your student profile before running analysis.' });
       return;
     }
 
-    const { profile, career } = getStudentTargetCareer(profileRow, overrideCareerId);
+    const { profile, career } = await getStudentTargetCareer(profileRow, overrideCareerId);
     if (!career) {
       res.status(404).json({ error: 'No target career found in catalog.' });
       return;
     }
 
-    const latestAssessmentRow = db
-      .prepare('SELECT * FROM skill_assessments WHERE user_id = ? ORDER BY id DESC LIMIT 1')
-      .get(userId) as Record<string, unknown> | undefined;
-    const latestAssessment = latestAssessmentRow ? mapAssessmentResultRow(latestAssessmentRow) : null;
+    const latestAssessmentRows = await db
+      .select()
+      .from(skillAssessments)
+      .where(eq(skillAssessments.userId, userId))
+      .orderBy(desc(skillAssessments.id))
+      .limit(1);
+    const latestAssessment = latestAssessmentRows[0]
+      ? mapAssessmentResultRow(latestAssessmentRows[0])
+      : null;
 
-    const projectRows = db.prepare('SELECT * FROM projects ORDER BY id ASC').all() as Array<
-      Record<string, unknown>
-    >;
+    const projectRows = await db.select().from(projects).orderBy(asc(projects.id));
     const catalogProjects = projectRows.map(mapProjectCatalogRow);
 
     const analysis = await generateCareerAnalysisWithAi(
@@ -104,17 +174,22 @@ router.post('/career-analysis', requireAuth, async (req: AuthenticatedRequest, r
       catalogProjects
     );
 
-    const insertRes = db
-      .prepare(
-        'INSERT INTO career_analyses (user_id, career_id, career_title, analysis_json, source) VALUES (?, ?, ?, ?, ?)'
-      )
-      .run(userId, career.id, career.title, JSON.stringify(analysis), analysis.source);
+    const [inserted] = await db
+      .insert(careerAnalyses)
+      .values({
+        userId,
+        careerId: career.id,
+        careerTitle: career.title,
+        analysisJson: JSON.stringify(analysis),
+        source: analysis.source,
+      })
+      .returning();
 
     res.status(201).json({
       analysis: {
         ...analysis,
-        id: Number(insertRes.lastInsertRowid),
-        created_at: new Date().toISOString(),
+        id: inserted.id,
+        created_at: inserted.createdAt.toISOString(),
       },
     });
   } catch (err) {
@@ -123,97 +198,93 @@ router.post('/career-analysis', requireAuth, async (req: AuthenticatedRequest, r
   }
 });
 
-router.post('/generate-roadmap', requireAuth, async (req: AuthenticatedRequest, res) => {
+router.post('/generate-roadmap', requireAuth, async (req: AuthRequest, res) => {
   try {
+    await ensureCatalogSeeded();
     const userId = req.user!.userId;
     const overrideCareerId = req.body?.career_id ? Number(req.body.career_id) : undefined;
 
-    const profileRow = db
-      .prepare('SELECT * FROM student_profiles WHERE user_id = ?')
-      .get(userId) as Record<string, unknown> | undefined;
+    const profileRows = await db
+      .select()
+      .from(studentProfiles)
+      .where(eq(studentProfiles.userId, userId))
+      .limit(1);
+    const profileRow = profileRows[0];
     if (!profileRow) {
       res.status(400).json({ error: 'Please complete your student profile before generating a roadmap.' });
       return;
     }
 
-    const { profile, career } = getStudentTargetCareer(profileRow, overrideCareerId);
+    const { profile, career } = await getStudentTargetCareer(profileRow, overrideCareerId);
     if (!career) {
       res.status(404).json({ error: 'Target career not found.' });
       return;
     }
 
-    const latestAnalysisRow = db
-      .prepare('SELECT * FROM career_analyses WHERE user_id = ? ORDER BY id DESC LIMIT 1')
-      .get(userId) as Record<string, unknown> | undefined;
-    const latestAnalysis = latestAnalysisRow
-      ? safeJsonParse<CareerAnalysisData | null>(latestAnalysisRow.analysis_json, null)
+    const latestAnalysisRows = await db
+      .select()
+      .from(careerAnalyses)
+      .where(eq(careerAnalyses.userId, userId))
+      .orderBy(desc(careerAnalyses.id))
+      .limit(1);
+    const latestAnalysis = latestAnalysisRows[0]
+      ? safeJsonParse<CareerAnalysisData | null>(latestAnalysisRows[0].analysisJson, null)
       : null;
 
     const generated = await generateRoadmapWithAi(profile, career, latestAnalysis);
 
-    const roadmapRes = db
-      .prepare(
-        'INSERT INTO roadmaps (user_id, career_id, career_title, title, total_weeks, source, source_note) VALUES (?, ?, ?, ?, ?, ?, ?)'
-      )
-      .run(
+    const [roadmapRow] = await db
+      .insert(roadmaps)
+      .values({
         userId,
-        career.id,
-        career.title,
-        generated.title,
-        generated.total_weeks,
-        generated.source,
-        generated.source_note
-      );
-    const roadmapId = Number(roadmapRes.lastInsertRowid);
-
-    const insertTask = db.prepare(`
-      INSERT INTO roadmap_tasks (
-        roadmap_id, phase_number, phase_title, estimated_duration,
-        skills_to_learn_json, topics_json, task_title, milestone,
-        recommended_resource, practical_activity, is_completed
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-    `);
+        careerId: career.id,
+        careerTitle: career.title,
+        title: generated.title,
+        totalWeeks: generated.total_weeks,
+        source: generated.source,
+        sourceNote: generated.source_note,
+      })
+      .returning();
 
     for (const phase of generated.phases) {
       for (const task of phase.tasks) {
-        insertTask.run(
-          roadmapId,
-          phase.phase_number,
-          phase.phase_title,
-          phase.estimated_duration,
-          JSON.stringify(phase.skills_to_learn),
-          JSON.stringify(phase.topics),
-          task.task_title,
-          task.milestone,
-          task.recommended_resource,
-          task.practical_activity
-        );
+        await db.insert(roadmapTasks).values({
+          roadmapId: roadmapRow.id,
+          phaseNumber: phase.phase_number,
+          phaseTitle: phase.phase_title,
+          estimatedDuration: phase.estimated_duration,
+          skillsToLearnJson: JSON.stringify(phase.skills_to_learn),
+          topicsJson: JSON.stringify(phase.topics),
+          taskTitle: task.task_title,
+          milestone: task.milestone,
+          recommendedResource: task.recommended_resource,
+          practicalActivity: task.practical_activity,
+          isCompleted: false,
+        });
       }
     }
 
-    const roadmapRow = db.prepare('SELECT * FROM roadmaps WHERE id = ?').get(roadmapId) as Record<
-      string,
-      unknown
-    >;
-    const taskRows = db
-      .prepare('SELECT * FROM roadmap_tasks WHERE roadmap_id = ? ORDER BY phase_number ASC, id ASC')
-      .all(roadmapId) as Array<Record<string, unknown>>;
+    const taskRows = await db
+      .select()
+      .from(roadmapTasks)
+      .where(eq(roadmapTasks.roadmapId, roadmapRow.id))
+      .orderBy(asc(roadmapTasks.phaseNumber), asc(roadmapTasks.id));
 
     const tasks = taskRows.map(mapRoadmapTaskRow);
     const completedCount = tasks.filter((t) => t.is_completed).length;
 
     res.status(201).json({
       roadmap: {
-        id: Number(roadmapRow.id),
-        user_id: Number(roadmapRow.user_id),
-        career_title: String(roadmapRow.career_title),
-        title: String(roadmapRow.title),
-        total_weeks: Number(roadmapRow.total_weeks),
-        source: String(roadmapRow.source),
-        source_note: String(roadmapRow.source_note),
+        id: roadmapRow.id,
+        user_id: roadmapRow.userId,
+        career_title: roadmapRow.careerTitle,
+        title: roadmapRow.title,
+        total_weeks: roadmapRow.totalWeeks,
+        source: roadmapRow.source,
+        source_note: roadmapRow.sourceNote,
         tasks,
         completion_percentage: calculateCompletionPercentage(completedCount, tasks.length),
-        created_at: String(roadmapRow.created_at),
+        created_at: roadmapRow.createdAt.toISOString(),
       },
     });
   } catch (err) {
@@ -222,35 +293,39 @@ router.post('/generate-roadmap', requireAuth, async (req: AuthenticatedRequest, 
   }
 });
 
-router.post('/recommend-projects', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/recommend-projects', requireAuth, async (req: AuthRequest, res) => {
   try {
+    await ensureCatalogSeeded();
     const userId = req.user!.userId;
-    const profileRow = db
-      .prepare('SELECT * FROM student_profiles WHERE user_id = ?')
-      .get(userId) as Record<string, unknown> | undefined;
+    const profileRows = await db
+      .select()
+      .from(studentProfiles)
+      .where(eq(studentProfiles.userId, userId))
+      .limit(1);
 
-    const { profile, career } = profileRow
-      ? getStudentTargetCareer(profileRow)
+    const { profile, career } = profileRows[0]
+      ? await getStudentTargetCareer(profileRows[0])
       : { profile: null, career: null };
 
-    const latestAnalysisRow = db
-      .prepare('SELECT * FROM career_analyses WHERE user_id = ? ORDER BY id DESC LIMIT 1')
-      .get(userId) as Record<string, unknown> | undefined;
-    const latestAnalysis = latestAnalysisRow
-      ? safeJsonParse<CareerAnalysisData | null>(latestAnalysisRow.analysis_json, null)
+    const latestAnalysisRows = await db
+      .select()
+      .from(careerAnalyses)
+      .where(eq(careerAnalyses.userId, userId))
+      .orderBy(desc(careerAnalyses.id))
+      .limit(1);
+    const latestAnalysis = latestAnalysisRows[0]
+      ? safeJsonParse<CareerAnalysisData | null>(latestAnalysisRows[0].analysisJson, null)
       : null;
 
     const missingSkills = latestAnalysis
       ? latestAnalysis.missing_skills.map((m) => m.skill)
       : career?.required_skills ?? [];
 
-    const projectRows = db.prepare('SELECT * FROM projects ORDER BY id ASC').all() as Array<
-      Record<string, unknown>
-    >;
-    const projects = projectRows.map(mapProjectCatalogRow);
+    const projectRows = await db.select().from(projects).orderBy(asc(projects.id));
+    const catalog = projectRows.map(mapProjectCatalogRow);
 
     const ranked = rankRecommendedProjects(
-      projects,
+      catalog,
       career,
       profile?.existing_skills ?? [],
       missingSkills,

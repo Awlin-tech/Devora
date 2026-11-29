@@ -1,13 +1,17 @@
 import { Router } from 'express';
-import { db } from '../database/db.ts';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
-import { mapCareerRow, mapProfileRow } from '../utils/mappers.ts';
+import { asc, eq } from 'drizzle-orm';
+import { db } from '../../src/db/index.ts';
+import { careers, studentProfiles } from '../../src/db/schema.ts';
+import { ensureCatalogSeeded } from '../../src/db/seed.ts';
+import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
+import { mapCareerRow, mapProfileRow, safeJsonParse } from '../utils/mappers.ts';
 
 const router = Router();
 
-router.get('/', (_req, res) => {
+router.get('/', async (_req, res) => {
   try {
-    const rows = db.prepare('SELECT * FROM careers ORDER BY id ASC').all() as Array<Record<string, unknown>>;
+    await ensureCatalogSeeded();
+    const rows = await db.select().from(careers).orderBy(asc(careers.id));
     res.json({ careers: rows.map(mapCareerRow) });
   } catch (err) {
     console.error('List careers error:', err);
@@ -15,73 +19,71 @@ router.get('/', (_req, res) => {
   }
 });
 
-router.get('/:id', (req, res) => {
+router.get('/:id', async (req, res) => {
   try {
+    await ensureCatalogSeeded();
     const idOrSlug = req.params.id;
-    const row = (
-      /^\d+$/.test(idOrSlug)
-        ? db.prepare('SELECT * FROM careers WHERE id = ?').get(Number(idOrSlug))
-        : db.prepare('SELECT * FROM careers WHERE slug = ?').get(idOrSlug)
-    ) as Record<string, unknown> | undefined;
+    const rows = /^\d+$/.test(idOrSlug)
+      ? await db.select().from(careers).where(eq(careers.id, Number(idOrSlug))).limit(1)
+      : await db.select().from(careers).where(eq(careers.slug, idOrSlug)).limit(1);
 
-    if (!row) {
+    if (!rows[0]) {
       res.status(404).json({ error: 'Career path not found.' });
       return;
     }
 
-    res.json({ career: mapCareerRow(row) });
+    res.json({ career: mapCareerRow(rows[0]) });
   } catch (err) {
     console.error('Get career error:', err);
     res.status(500).json({ error: 'Failed to load career details.' });
   }
 });
 
-router.post('/:id/select', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/:id/select', requireAuth, async (req: AuthRequest, res) => {
   try {
+    await ensureCatalogSeeded();
     const careerId = Number(req.params.id);
     if (!Number.isInteger(careerId) || careerId <= 0) {
       res.status(400).json({ error: 'Invalid career ID.' });
       return;
     }
 
-    const careerRow = db.prepare('SELECT * FROM careers WHERE id = ?').get(careerId) as
-      | Record<string, unknown>
-      | undefined;
-    if (!careerRow) {
+    const careerRows = await db.select().from(careers).where(eq(careers.id, careerId)).limit(1);
+    if (!careerRows[0]) {
       res.status(404).json({ error: 'Career path not found.' });
       return;
     }
 
-    const career = mapCareerRow(careerRow);
+    const career = mapCareerRow(careerRows[0]);
     const userId = req.user!.userId;
 
-    const profileRow = db
-      .prepare('SELECT id, preferred_roles_json, career_goal FROM student_profiles WHERE user_id = ?')
-      .get(userId) as { id: number; preferred_roles_json: string; career_goal: string } | undefined;
+    const existingRows = await db
+      .select()
+      .from(studentProfiles)
+      .where(eq(studentProfiles.userId, userId))
+      .limit(1);
 
-    if (profileRow) {
-      const roles = JSON.parse(profileRow.preferred_roles_json || '[]') as string[];
+    if (existingRows[0]) {
+      const roles = safeJsonParse<string[]>(existingRows[0].preferredRolesJson, []);
       const updatedRoles = [career.title, ...roles.filter((r) => r !== career.title)].slice(0, 4);
-      const updatedGoal = profileRow.career_goal || `Become a ${career.title}`;
+      const updatedGoal = existingRows[0].careerGoal || `Become a ${career.title}`;
 
-      db.prepare(`
-        UPDATE student_profiles
-        SET selected_career_id = ?,
-            preferred_roles_json = ?,
-            career_goal = ?,
-            updated_at = datetime('now')
-        WHERE user_id = ?
-      `).run(career.id, JSON.stringify(updatedRoles), updatedGoal, userId);
+      const [updatedProfile] = await db
+        .update(studentProfiles)
+        .set({
+          selectedCareerId: career.id,
+          preferredRolesJson: JSON.stringify(updatedRoles),
+          careerGoal: updatedGoal,
+          updatedAt: new Date(),
+        })
+        .where(eq(studentProfiles.userId, userId))
+        .returning();
+
+      res.json({ career, profile: mapProfileRow(updatedProfile) });
+      return;
     }
 
-    const updatedProfile = db
-      .prepare('SELECT * FROM student_profiles WHERE user_id = ?')
-      .get(userId) as Record<string, unknown>;
-
-    res.json({
-      career,
-      profile: mapProfileRow(updatedProfile),
-    });
+    res.json({ career, profile: null });
   } catch (err) {
     console.error('Select career error:', err);
     res.status(500).json({ error: 'Failed to select target career.' });

@@ -1,9 +1,14 @@
 import axios from 'axios';
 
 let inMemoryToken: string | null = null;
+let tokenProvider: (() => Promise<string | null>) | null = null;
 
 export function setAuthToken(token: string | null): void {
   inMemoryToken = token;
+}
+
+export function setTokenProvider(provider: (() => Promise<string | null>) | null): void {
+  tokenProvider = provider;
 }
 
 export const api = axios.create({
@@ -15,9 +20,21 @@ export const api = axios.create({
   },
 });
 
-api.interceptors.request.use((config) => {
-  if (inMemoryToken) {
-    config.headers.Authorization = `Bearer ${inMemoryToken}`;
+api.interceptors.request.use(async (config) => {
+  let token = inMemoryToken;
+  if (tokenProvider) {
+    try {
+      const fresh = await tokenProvider();
+      if (fresh) {
+        token = fresh;
+        inMemoryToken = fresh;
+      }
+    } catch {
+      // Fall back to existing in-memory token if refresh fails transiently
+    }
+  }
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });

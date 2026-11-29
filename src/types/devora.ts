@@ -1,5 +1,8 @@
+export type { GroundingSource, MarketSearchResult } from '../utils/grounding';
+
 export interface User {
   id: number;
+  uid?: string;
   name: string;
   email: string;
   created_at: string;

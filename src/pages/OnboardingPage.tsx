@@ -146,14 +146,14 @@ export default function OnboardingPage() {
       breadcrumb="Profile / Personalisation"
     >
       <div className="max-w-4xl">
-        <p className="text-sm text-[#94A3B8] mb-6">
+        <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">
           Your academic background, existing skills, and weekly time budget drive every career analysis, roadmap, and project recommendation in Devora.
         </p>
 
         {error && (
           <div
             role="alert"
-            className="mb-6 rounded-xl border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200"
+            className="mb-6 rounded-xl border border-red-500/40 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-700 dark:text-red-200"
           >
             {error}
           </div>
@@ -161,14 +161,14 @@ export default function OnboardingPage() {
 
         <form onSubmit={handleSubmit} className="space-y-8">
           {/* Academic Background */}
-          <section className="rounded-xl bg-[#151C30] border border-slate-800 p-6 space-y-5">
-            <h2 className="font-display text-lg font-semibold text-[#F8FAFC]">
+          <section className="rounded-xl surface-card p-6 space-y-5">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-50">
               01. Academic Background
             </h2>
 
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="fullName" className="block text-sm font-medium text-[#F8FAFC] mb-1.5">
+                <label htmlFor="fullName" className="block text-sm font-medium text-slate-900 dark:text-slate-100 mb-1.5">
                   Full name
                 </label>
                 <input
@@ -177,19 +177,19 @@ export default function OnboardingPage() {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full rounded-xl bg-[#0B1020] border border-slate-700 px-3.5 py-2.5 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#22D3EE]"
+                  className="input-field"
                 />
               </div>
 
               <div>
-                <label htmlFor="educationLevel" className="block text-sm font-medium text-[#F8FAFC] mb-1.5">
+                <label htmlFor="educationLevel" className="block text-sm font-medium text-slate-900 dark:text-slate-100 mb-1.5">
                   Education level
                 </label>
                 <select
                   id="educationLevel"
                   value={educationLevel}
                   onChange={(e) => setEducationLevel(e.target.value)}
-                  className="w-full rounded-xl bg-[#0B1020] border border-slate-700 px-3.5 py-2.5 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#22D3EE]"
+                  className="input-field"
                 >
                   <option value="Undergraduate">Undergraduate</option>
                   <option value="Postgraduate">Postgraduate</option>
@@ -199,7 +199,7 @@ export default function OnboardingPage() {
               </div>
 
               <div>
-                <label htmlFor="degree" className="block text-sm font-medium text-[#F8FAFC] mb-1.5">
+                <label htmlFor="degree" className="block text-sm font-medium text-slate-900 dark:text-slate-100 mb-1.5">
                   Degree
                 </label>
                 <input
@@ -209,12 +209,12 @@ export default function OnboardingPage() {
                   value={degree}
                   onChange={(e) => setDegree(e.target.value)}
                   placeholder="e.g. B.Tech, B.E., B.Sc CS"
-                  className="w-full rounded-xl bg-[#0B1020] border border-slate-700 px-3.5 py-2.5 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#22D3EE]"
+                  className="input-field"
                 />
               </div>
 
               <div>
-                <label htmlFor="branch" className="block text-sm font-medium text-[#F8FAFC] mb-1.5">
+                <label htmlFor="branch" className="block text-sm font-medium text-slate-900 dark:text-slate-100 mb-1.5">
                   Branch or department
                 </label>
                 <input
@@ -224,19 +224,19 @@ export default function OnboardingPage() {
                   value={branch}
                   onChange={(e) => setBranch(e.target.value)}
                   placeholder="e.g. Computer Science & Engineering"
-                  className="w-full rounded-xl bg-[#0B1020] border border-slate-700 px-3.5 py-2.5 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#22D3EE]"
+                  className="input-field"
                 />
               </div>
 
               <div>
-                <label htmlFor="academicYear" className="block text-sm font-medium text-[#F8FAFC] mb-1.5">
+                <label htmlFor="academicYear" className="block text-sm font-medium text-slate-900 dark:text-slate-100 mb-1.5">
                   Current academic year
                 </label>
                 <select
                   id="academicYear"
                   value={academicYear}
                   onChange={(e) => setAcademicYear(e.target.value)}
-                  className="w-full rounded-xl bg-[#0B1020] border border-slate-700 px-3.5 py-2.5 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#22D3EE]"
+                  className="input-field"
                 >
                   <option value="1st Year">1st Year</option>
                   <option value="2nd Year">2nd Year</option>
@@ -247,7 +247,7 @@ export default function OnboardingPage() {
               </div>
 
               <div>
-                <label htmlFor="experience" className="block text-sm font-medium text-[#F8FAFC] mb-1.5">
+                <label htmlFor="experience" className="block text-sm font-medium text-slate-900 dark:text-slate-100 mb-1.5">
                   Programming experience
                 </label>
                 <select
@@ -256,7 +256,7 @@ export default function OnboardingPage() {
                   onChange={(e) =>
                     setExperience(e.target.value as 'Beginner' | 'Intermediate' | 'Advanced')
                   }
-                  className="w-full rounded-xl bg-[#0B1020] border border-slate-700 px-3.5 py-2.5 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#22D3EE]"
+                  className="input-field"
                 >
                   <option value="Beginner">Beginner</option>
                   <option value="Intermediate">Intermediate</option>
@@ -267,13 +267,13 @@ export default function OnboardingPage() {
           </section>
 
           {/* Skills & Interests */}
-          <section className="rounded-xl bg-[#151C30] border border-slate-800 p-6 space-y-5">
-            <h2 className="font-display text-lg font-semibold text-[#F8FAFC]">
+          <section className="rounded-xl surface-card p-6 space-y-5">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-50">
               02. Existing Skills & Interests
             </h2>
 
             <div>
-              <p className="text-sm font-medium text-[#F8FAFC] mb-2">
+              <p className="text-sm font-medium text-slate-900 dark:text-slate-100 mb-2">
                 Select your existing technical skills
               </p>
               <div className="flex flex-wrap gap-2 mb-3">
@@ -286,8 +286,8 @@ export default function OnboardingPage() {
                       onClick={() => toggleItem(existingSkills, setExistingSkills, skill)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                         active
-                          ? 'bg-[#22D3EE] text-[#0B1020] border-[#22D3EE]'
-                          : 'bg-[#0B1020] text-[#94A3B8] border-slate-700 hover:border-slate-500 hover:text-[#F8FAFC]'
+                          ? 'bg-indigo-600 dark:bg-indigo-500 text-white border-indigo-600 dark:border-indigo-500'
+                          : 'bg-slate-50 dark:bg-[#090D16] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 hover:text-slate-900 dark:hover:text-slate-50'
                       }`}
                     >
                       {skill}
@@ -301,7 +301,7 @@ export default function OnboardingPage() {
                       key={skill}
                       type="button"
                       onClick={() => toggleItem(existingSkills, setExistingSkills, skill)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#22D3EE] text-[#0B1020] border border-[#22D3EE]"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 dark:bg-indigo-500 text-white border border-indigo-600 dark:border-indigo-500"
                     >
                       <span>{skill}</span>
                       <X className="w-3 h-3" />
@@ -322,12 +322,12 @@ export default function OnboardingPage() {
                   }}
                   placeholder="Add another skill (e.g. FastAPI, Pandas)"
                   aria-label="Add custom skill"
-                  className="flex-1 rounded-xl bg-[#0B1020] border border-slate-700 px-3.5 py-2 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#22D3EE]"
+                  className="input-field flex-1"
                 />
                 <button
                   type="button"
                   onClick={handleAddCustomSkill}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0B1020] border border-slate-700 hover:border-slate-500 text-xs font-medium text-[#F8FAFC]"
+                  className="btn-secondary !px-3.5 !py-2 !text-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add</span>
@@ -336,7 +336,7 @@ export default function OnboardingPage() {
             </div>
 
             <div>
-              <p className="text-sm font-medium text-[#F8FAFC] mb-2">Areas of interest</p>
+              <p className="text-sm font-medium text-slate-900 dark:text-slate-100 mb-2">Areas of interest</p>
               <div className="flex flex-wrap gap-2">
                 {SUGGESTED_INTERESTS.map((interest) => {
                   const active = interests.includes(interest);
@@ -347,8 +347,8 @@ export default function OnboardingPage() {
                       onClick={() => toggleItem(interests, setInterests, interest)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                         active
-                          ? 'bg-[#3B82F6] text-white border-[#3B82F6]'
-                          : 'bg-[#0B1020] text-[#94A3B8] border-slate-700 hover:border-slate-500 hover:text-[#F8FAFC]'
+                          ? 'bg-teal-600 dark:bg-teal-500 text-white border-teal-600 dark:border-teal-500'
+                          : 'bg-slate-50 dark:bg-[#090D16] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 hover:text-slate-900 dark:hover:text-slate-50'
                       }`}
                     >
                       {interest}
@@ -360,14 +360,14 @@ export default function OnboardingPage() {
           </section>
 
           {/* Career Goal & Schedule */}
-          <section className="rounded-xl bg-[#151C30] border border-slate-800 p-6 space-y-5">
-            <h2 className="font-display text-lg font-semibold text-[#F8FAFC]">
+          <section className="rounded-xl surface-card p-6 space-y-5">
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-50">
               03. Target Career & Study Schedule
             </h2>
 
             <div className="grid sm:grid-cols-3 gap-4">
               <div className="sm:col-span-1">
-                <label htmlFor="targetCareer" className="block text-sm font-medium text-[#F8FAFC] mb-1.5">
+                <label htmlFor="targetCareer" className="block text-sm font-medium text-slate-900 dark:text-slate-100 mb-1.5">
                   Target career role
                 </label>
                 <select
@@ -376,7 +376,7 @@ export default function OnboardingPage() {
                   onChange={(e) =>
                     setSelectedCareerId(e.target.value ? Number(e.target.value) : '')
                   }
-                  className="w-full rounded-xl bg-[#0B1020] border border-slate-700 px-3.5 py-2.5 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#22D3EE]"
+                  className="input-field"
                 >
                   <option value="">Not sure yet (explore)</option>
                   {careers.map((c) => (
@@ -388,7 +388,7 @@ export default function OnboardingPage() {
               </div>
 
               <div>
-                <label htmlFor="weeklyHours" className="block text-sm font-medium text-[#F8FAFC] mb-1.5">
+                <label htmlFor="weeklyHours" className="block text-sm font-medium text-slate-900 dark:text-slate-100 mb-1.5">
                   Weekly learning hours
                 </label>
                 <input
@@ -398,12 +398,12 @@ export default function OnboardingPage() {
                   max={60}
                   value={weeklyHours}
                   onChange={(e) => setWeeklyHours(Number(e.target.value))}
-                  className="w-full rounded-xl bg-[#0B1020] border border-slate-700 px-3.5 py-2.5 text-sm font-mono-tabular text-[#F8FAFC] focus:outline-none focus:border-[#22D3EE]"
+                  className="input-field font-mono-tabular"
                 />
               </div>
 
               <div>
-                <label htmlFor="timelineWeeks" className="block text-sm font-medium text-[#F8FAFC] mb-1.5">
+                <label htmlFor="timelineWeeks" className="block text-sm font-medium text-slate-900 dark:text-slate-100 mb-1.5">
                   Target timeline (weeks)
                 </label>
                 <input
@@ -413,13 +413,13 @@ export default function OnboardingPage() {
                   max={52}
                   value={targetTimelineWeeks}
                   onChange={(e) => setTargetTimelineWeeks(Number(e.target.value))}
-                  className="w-full rounded-xl bg-[#0B1020] border border-slate-700 px-3.5 py-2.5 text-sm font-mono-tabular text-[#F8FAFC] focus:outline-none focus:border-[#22D3EE]"
+                  className="input-field font-mono-tabular"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="careerGoal" className="block text-sm font-medium text-[#F8FAFC] mb-1.5">
+              <label htmlFor="careerGoal" className="block text-sm font-medium text-slate-900 dark:text-slate-100 mb-1.5">
                 Career goal statement
               </label>
               <textarea
@@ -428,7 +428,7 @@ export default function OnboardingPage() {
                 value={careerGoal}
                 onChange={(e) => setCareerGoal(e.target.value)}
                 placeholder="e.g. Build practical machine learning projects and land an AI/ML internship before my final year."
-                className="w-full rounded-xl bg-[#0B1020] border border-slate-700 px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#22D3EE]"
+                className="input-field"
               />
             </div>
           </section>
@@ -437,7 +437,7 @@ export default function OnboardingPage() {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-[#22D3EE] text-[#0B1020] hover:bg-[#38BDF8] disabled:opacity-60 transition-colors"
+              className="btn-primary !px-6 !py-3"
             >
               <Save className="w-4 h-4" />
               <span>{saving ? 'Saving profile...' : 'Save Profile & Continue'}</span>

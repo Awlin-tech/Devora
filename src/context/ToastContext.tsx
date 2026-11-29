@@ -43,21 +43,27 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             role="status"
             className={`pointer-events-auto flex items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg transition-transform duration-150 ${
               toast.variant === 'success'
-                ? 'bg-[#151C30] border-[#22D3EE]/40 text-[#F8FAFC]'
+                ? 'bg-white dark:bg-[#111827] border-teal-500/40 text-slate-900 dark:text-slate-100'
                 : toast.variant === 'error'
-                ? 'bg-[#151C30] border-red-500/50 text-red-100'
-                : 'bg-[#151C30] border-slate-700 text-[#F8FAFC]'
+                ? 'bg-white dark:bg-[#111827] border-red-500/50 text-red-700 dark:text-red-200'
+                : 'bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100'
             }`}
           >
-            {toast.variant === 'success' && <CheckCircle2 className="w-4 h-4 text-[#22D3EE] shrink-0 mt-0.5" />}
-            {toast.variant === 'error' && <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />}
-            {toast.variant === 'info' && <Info className="w-4 h-4 text-[#3B82F6] shrink-0 mt-0.5" />}
+            {toast.variant === 'success' && (
+              <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
+            )}
+            {toast.variant === 'error' && (
+              <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+            )}
+            {toast.variant === 'info' && (
+              <Info className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+            )}
             <span className="flex-1 leading-snug">{toast.message}</span>
             <button
               type="button"
               onClick={() => dismiss(toast.id)}
               aria-label="Dismiss notification"
-              className="text-[#94A3B8] hover:text-[#F8FAFC] transition-colors shrink-0"
+              className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 transition-colors shrink-0"
             >
               <X className="w-4 h-4" />
             </button>

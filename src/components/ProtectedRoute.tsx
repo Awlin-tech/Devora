@@ -8,7 +8,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#0B1020] flex items-center justify-center text-[#94A3B8] text-sm">
+      <div className="min-h-screen bg-slate-50 dark:bg-[#090D16] flex items-center justify-center text-slate-600 dark:text-slate-400 text-sm">
         Loading your workspace...
       </div>
     );

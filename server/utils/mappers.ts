@@ -19,153 +19,271 @@ export function safeJsonParse<T>(value: unknown, fallback: T): T {
   }
 }
 
-export function mapCareerRow(row: Record<string, unknown>): Career {
+export function mapCareerRow(row: {
+  id: number;
+  title: string;
+  slug: string;
+  shortDescription: string;
+  overview: string;
+  difficultyLevel: string;
+  requiredSkillsJson: string;
+  popularTechnologiesJson: string;
+  responsibilitiesJson: string;
+  beginnerProjectExamplesJson: string;
+  averageTimelineWeeks: number;
+}): Career {
   return {
-    id: Number(row.id),
-    title: String(row.title),
-    slug: String(row.slug),
-    short_description: String(row.short_description),
-    overview: String(row.overview),
-    difficulty_level: String(row.difficulty_level) as Career['difficulty_level'],
-    required_skills: safeJsonParse<string[]>(row.required_skills_json, []),
-    popular_technologies: safeJsonParse<string[]>(row.popular_technologies_json, []),
-    responsibilities: safeJsonParse<string[]>(row.responsibilities_json, []),
-    beginner_project_examples: safeJsonParse<string[]>(row.beginner_project_examples_json, []),
-    average_timeline_weeks: Number(row.average_timeline_weeks || 12),
+    id: row.id,
+    title: row.title,
+    slug: row.slug,
+    short_description: row.shortDescription,
+    overview: row.overview,
+    difficulty_level: row.difficultyLevel as Career['difficulty_level'],
+    required_skills: safeJsonParse<string[]>(row.requiredSkillsJson, []),
+    popular_technologies: safeJsonParse<string[]>(row.popularTechnologiesJson, []),
+    responsibilities: safeJsonParse<string[]>(row.responsibilitiesJson, []),
+    beginner_project_examples: safeJsonParse<string[]>(row.beginnerProjectExamplesJson, []),
+    average_timeline_weeks: row.averageTimelineWeeks || 12,
   };
 }
 
-export function mapProfileRow(row: Record<string, unknown>): StudentProfile {
+export function mapProfileRow(row: {
+  id: number;
+  userId: number;
+  fullName: string;
+  educationLevel: string;
+  degree: string;
+  branch: string;
+  academicYear: string;
+  existingSkillsJson: string;
+  interestsJson: string;
+  programmingExperience: string;
+  preferredRolesJson: string;
+  weeklyHours: number;
+  targetTimelineWeeks: number;
+  careerGoal: string;
+  selectedCareerId: number | null;
+  onboardingCompleted: boolean;
+  updatedAt: Date | string | null;
+}): StudentProfile {
   return {
-    id: Number(row.id),
-    user_id: Number(row.user_id),
-    full_name: String(row.full_name),
-    education_level: String(row.education_level),
-    degree: String(row.degree),
-    branch: String(row.branch),
-    academic_year: String(row.academic_year),
-    existing_skills: safeJsonParse<string[]>(row.existing_skills_json, []),
-    interests: safeJsonParse<string[]>(row.interests_json, []),
-    programming_experience: String(row.programming_experience) as StudentProfile['programming_experience'],
-    preferred_roles: safeJsonParse<string[]>(row.preferred_roles_json, []),
-    weekly_hours: Number(row.weekly_hours || 8),
-    target_timeline_weeks: Number(row.target_timeline_weeks || 12),
-    career_goal: String(row.career_goal),
-    selected_career_id: row.selected_career_id != null ? Number(row.selected_career_id) : null,
-    onboarding_completed: Boolean(row.onboarding_completed),
-    updated_at: row.updated_at ? String(row.updated_at) : undefined,
+    id: row.id,
+    user_id: row.userId,
+    full_name: row.fullName,
+    education_level: row.educationLevel,
+    degree: row.degree,
+    branch: row.branch,
+    academic_year: row.academicYear,
+    existing_skills: safeJsonParse<string[]>(row.existingSkillsJson, []),
+    interests: safeJsonParse<string[]>(row.interestsJson, []),
+    programming_experience: row.programmingExperience as StudentProfile['programming_experience'],
+    preferred_roles: safeJsonParse<string[]>(row.preferredRolesJson, []),
+    weekly_hours: row.weeklyHours || 8,
+    target_timeline_weeks: row.targetTimelineWeeks || 12,
+    career_goal: row.careerGoal,
+    selected_career_id: row.selectedCareerId ?? null,
+    onboarding_completed: Boolean(row.onboardingCompleted),
+    updated_at: row.updatedAt ? new Date(row.updatedAt).toISOString() : undefined,
   };
 }
 
-export function mapQuestionRow(row: Record<string, unknown>, includeAnswer = false): AssessmentQuestion {
+export function mapQuestionRow(
+  row: {
+    id: number;
+    category: string;
+    questionText: string;
+    optionsJson: string;
+    correctOptionIndex: number;
+    difficulty: string;
+  },
+  includeAnswer = false
+): AssessmentQuestion {
   const base: AssessmentQuestion = {
-    id: Number(row.id),
-    category: String(row.category),
-    question_text: String(row.question_text),
-    options: safeJsonParse<string[]>(row.options_json, []),
-    difficulty: String(row.difficulty) as AssessmentQuestion['difficulty'],
+    id: row.id,
+    category: row.category,
+    question_text: row.questionText,
+    options: safeJsonParse<string[]>(row.optionsJson, []),
+    difficulty: row.difficulty as AssessmentQuestion['difficulty'],
   };
   if (includeAnswer) {
-    base.correct_option_index = Number(row.correct_option_index);
+    base.correct_option_index = row.correctOptionIndex;
   }
   return base;
 }
 
-export function mapAssessmentResultRow(row: Record<string, unknown>): AssessmentResult {
+export function mapAssessmentResultRow(row: {
+  id: number;
+  userId: number;
+  selfReportedSkillsJson: string;
+  experienceLevel: string;
+  quizScorePercentage: number;
+  correctCount: number;
+  totalQuestions: number;
+  categoryBreakdownJson: string;
+  createdAt: Date | string;
+}): AssessmentResult {
   return {
-    id: Number(row.id),
-    user_id: Number(row.user_id),
-    self_reported_skills: safeJsonParse<string[]>(row.self_reported_skills_json, []),
-    experience_level: String(row.experience_level),
-    quiz_score_percentage: Number(row.quiz_score_percentage),
-    correct_count: Number(row.correct_count),
-    total_questions: Number(row.total_questions),
-    category_breakdown: safeJsonParse(row.category_breakdown_json, []),
-    created_at: String(row.created_at),
+    id: row.id,
+    user_id: row.userId,
+    self_reported_skills: safeJsonParse<string[]>(row.selfReportedSkillsJson, []),
+    experience_level: row.experienceLevel,
+    quiz_score_percentage: row.quizScorePercentage,
+    correct_count: row.correctCount,
+    total_questions: row.totalQuestions,
+    category_breakdown: safeJsonParse(row.categoryBreakdownJson, []),
+    created_at: new Date(row.createdAt).toISOString(),
   };
 }
 
-export function mapRoadmapTaskRow(row: Record<string, unknown>): RoadmapTask {
+export function mapRoadmapTaskRow(row: {
+  id: number;
+  roadmapId: number;
+  phaseNumber: number;
+  phaseTitle: string;
+  estimatedDuration: string;
+  skillsToLearnJson: string;
+  topicsJson: string;
+  taskTitle: string;
+  milestone: string;
+  recommendedResource: string;
+  practicalActivity: string;
+  isCompleted: boolean;
+  completedAt: Date | string | null;
+}): RoadmapTask {
   return {
-    id: Number(row.id),
-    roadmap_id: Number(row.roadmap_id),
-    phase_number: Number(row.phase_number),
-    phase_title: String(row.phase_title),
-    estimated_duration: String(row.estimated_duration),
-    skills_to_learn: safeJsonParse<string[]>(row.skills_to_learn_json, []),
-    topics: safeJsonParse<string[]>(row.topics_json, []),
-    task_title: String(row.task_title),
-    milestone: String(row.milestone),
-    recommended_resource: String(row.recommended_resource),
-    practical_activity: String(row.practical_activity),
-    is_completed: Boolean(row.is_completed),
-    completed_at: row.completed_at ? String(row.completed_at) : null,
+    id: row.id,
+    roadmap_id: row.roadmapId,
+    phase_number: row.phaseNumber,
+    phase_title: row.phaseTitle,
+    estimated_duration: row.estimatedDuration,
+    skills_to_learn: safeJsonParse<string[]>(row.skillsToLearnJson, []),
+    topics: safeJsonParse<string[]>(row.topicsJson, []),
+    task_title: row.taskTitle,
+    milestone: row.milestone,
+    recommended_resource: row.recommendedResource,
+    practical_activity: row.practicalActivity,
+    is_completed: Boolean(row.isCompleted),
+    completed_at: row.completedAt ? new Date(row.completedAt).toISOString() : null,
   };
 }
 
-export function mapProjectCatalogRow(row: Record<string, unknown>): ProjectCatalogItem {
+export function mapProjectCatalogRow(row: {
+  id: number;
+  title: string;
+  category: string;
+  difficulty: string;
+  estimatedDuration: string;
+  description: string;
+  requiredSkillsJson: string;
+  technologiesJson: string;
+  learningOutcomesJson: string;
+  mainFeaturesJson: string;
+  taskChecklistJson: string;
+  targetCareersJson: string;
+}): ProjectCatalogItem {
   return {
-    id: Number(row.id),
-    title: String(row.title),
-    category: String(row.category),
-    difficulty: String(row.difficulty) as ProjectCatalogItem['difficulty'],
-    estimated_duration: String(row.estimated_duration),
-    description: String(row.description),
-    required_skills: safeJsonParse<string[]>(row.required_skills_json, []),
-    technologies: safeJsonParse<string[]>(row.technologies_json, []),
-    learning_outcomes: safeJsonParse<string[]>(row.learning_outcomes_json, []),
-    main_features: safeJsonParse<string[]>(row.main_features_json, []),
-    task_checklist: safeJsonParse<string[]>(row.task_checklist_json, []),
-    target_careers: safeJsonParse<string[]>(row.target_careers_json, []),
+    id: row.id,
+    title: row.title,
+    category: row.category,
+    difficulty: row.difficulty as ProjectCatalogItem['difficulty'],
+    estimated_duration: row.estimatedDuration,
+    description: row.description,
+    required_skills: safeJsonParse<string[]>(row.requiredSkillsJson, []),
+    technologies: safeJsonParse<string[]>(row.technologiesJson, []),
+    learning_outcomes: safeJsonParse<string[]>(row.learningOutcomesJson, []),
+    main_features: safeJsonParse<string[]>(row.mainFeaturesJson, []),
+    task_checklist: safeJsonParse<string[]>(row.taskChecklistJson, []),
+    target_careers: safeJsonParse<string[]>(row.targetCareersJson, []),
   };
 }
 
-export function mapProjectTaskRow(row: Record<string, unknown>): ProjectTaskItem {
+export function mapProjectTaskRow(row: {
+  id: number;
+  studentProjectId: number;
+  stepOrder: number;
+  taskTitle: string;
+  isCompleted: boolean;
+  completedAt: Date | string | null;
+}): ProjectTaskItem {
   return {
-    id: Number(row.id),
-    student_project_id: Number(row.student_project_id),
-    step_order: Number(row.step_order),
-    task_title: String(row.task_title),
-    is_completed: Boolean(row.is_completed),
-    completed_at: row.completed_at ? String(row.completed_at) : null,
+    id: row.id,
+    student_project_id: row.studentProjectId,
+    step_order: row.stepOrder,
+    task_title: row.taskTitle,
+    is_completed: Boolean(row.isCompleted),
+    completed_at: row.completedAt ? new Date(row.completedAt).toISOString() : null,
   };
 }
 
-export function mapStudentProjectRow(row: Record<string, unknown>, tasks: ProjectTaskItem[]): StudentProject {
+export function mapStudentProjectRow(
+  sp: {
+    id: number;
+    userId: number;
+    projectId: number;
+    status: string;
+    completionPercentage: number;
+    startedAt: Date | string;
+    completedAt: Date | string | null;
+  },
+  project: {
+    title: string;
+    category: string;
+    difficulty: string;
+    estimatedDuration: string;
+    description: string;
+    technologiesJson: string;
+    requiredSkillsJson: string;
+  },
+  tasks: ProjectTaskItem[]
+): StudentProject {
   return {
-    id: Number(row.id),
-    user_id: Number(row.user_id),
-    project_id: Number(row.project_id),
-    title: String(row.title),
-    category: String(row.category),
-    difficulty: String(row.difficulty),
-    estimated_duration: String(row.estimated_duration),
-    description: String(row.description),
-    technologies: safeJsonParse<string[]>(row.technologies_json, []),
-    required_skills: safeJsonParse<string[]>(row.required_skills_json, []),
-    status: String(row.status) as 'active' | 'completed',
-    completion_percentage: Number(row.completion_percentage),
-    started_at: String(row.started_at),
-    completed_at: row.completed_at ? String(row.completed_at) : null,
+    id: sp.id,
+    user_id: sp.userId,
+    project_id: sp.projectId,
+    title: project.title,
+    category: project.category,
+    difficulty: project.difficulty,
+    estimated_duration: project.estimatedDuration,
+    description: project.description,
+    technologies: safeJsonParse<string[]>(project.technologiesJson, []),
+    required_skills: safeJsonParse<string[]>(project.requiredSkillsJson, []),
+    status: sp.status as 'active' | 'completed',
+    completion_percentage: sp.completionPercentage,
+    started_at: new Date(sp.startedAt).toISOString(),
+    completed_at: sp.completedAt ? new Date(sp.completedAt).toISOString() : null,
     tasks,
   };
 }
 
-export function mapPortfolioRow(row: Record<string, unknown>): PortfolioProject {
+export function mapPortfolioRow(row: {
+  id: number;
+  userId: number;
+  studentProjectId: number | null;
+  title: string;
+  description: string;
+  technologiesJson: string;
+  skillsDemonstratedJson: string;
+  challengesFaced: string;
+  whatLearned: string;
+  githubUrl: string;
+  liveDemoUrl: string;
+  completionDate: string;
+  createdAt: Date | string;
+}): PortfolioProject {
   return {
-    id: Number(row.id),
-    user_id: Number(row.user_id),
-    student_project_id: row.student_project_id != null ? Number(row.student_project_id) : null,
-    title: String(row.title),
-    description: String(row.description),
-    technologies: safeJsonParse<string[]>(row.technologies_json, []),
-    skills_demonstrated: safeJsonParse<string[]>(row.skills_demonstrated_json, []),
-    challenges_faced: String(row.challenges_faced),
-    what_learned: String(row.what_learned),
-    github_url: String(row.github_url || ''),
-    live_demo_url: String(row.live_demo_url || ''),
-    completion_date: String(row.completion_date),
-    created_at: String(row.created_at),
+    id: row.id,
+    user_id: row.userId,
+    student_project_id: row.studentProjectId ?? null,
+    title: row.title,
+    description: row.description,
+    technologies: safeJsonParse<string[]>(row.technologiesJson, []),
+    skills_demonstrated: safeJsonParse<string[]>(row.skillsDemonstratedJson, []),
+    challenges_faced: row.challengesFaced,
+    what_learned: row.whatLearned,
+    github_url: row.githubUrl || '',
+    live_demo_url: row.liveDemoUrl || '',
+    completion_date: row.completionDate,
+    created_at: new Date(row.createdAt).toISOString(),
   };
 }
 

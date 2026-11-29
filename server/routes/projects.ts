@@ -1,6 +1,16 @@
 import { Router } from 'express';
-import { db } from '../database/db.ts';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
+import { and, asc, desc, eq } from 'drizzle-orm';
+import { db } from '../../src/db/index.ts';
+import {
+  careerAnalyses,
+  careers,
+  projects,
+  projectTasks,
+  studentProfiles,
+  studentProjects,
+} from '../../src/db/schema.ts';
+import { ensureCatalogSeeded } from '../../src/db/seed.ts';
+import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
 import {
   mapCareerRow,
   mapProfileRow,
@@ -14,64 +24,79 @@ import type { CareerAnalysisData } from '../../src/types/devora.ts';
 
 const router = Router();
 
-function loadStudentProjectsForUser(userId: number) {
-  const spRows = db
-    .prepare(`
-      SELECT sp.*, p.title, p.category, p.difficulty, p.estimated_duration,
-             p.description, p.technologies_json, p.required_skills_json
-      FROM student_projects sp
-      JOIN projects p ON p.id = sp.project_id
-      WHERE sp.user_id = ?
-      ORDER BY sp.started_at DESC, sp.id DESC
-    `)
-    .all(userId) as Array<Record<string, unknown>>;
+async function loadStudentProjectsForUser(userId: number) {
+  const joined = await db
+    .select({
+      sp: studentProjects,
+      project: projects,
+    })
+    .from(studentProjects)
+    .innerJoin(projects, eq(projects.id, studentProjects.projectId))
+    .where(eq(studentProjects.userId, userId))
+    .orderBy(desc(studentProjects.startedAt), desc(studentProjects.id));
 
-  return spRows.map((row) => {
-    const taskRows = db
-      .prepare('SELECT * FROM project_tasks WHERE student_project_id = ? ORDER BY step_order ASC, id ASC')
-      .all(Number(row.id)) as Array<Record<string, unknown>>;
-    return mapStudentProjectRow(row, taskRows.map(mapProjectTaskRow));
-  });
+  const results = [];
+  for (const row of joined) {
+    const taskRows = await db
+      .select()
+      .from(projectTasks)
+      .where(eq(projectTasks.studentProjectId, row.sp.id))
+      .orderBy(asc(projectTasks.stepOrder), asc(projectTasks.id));
+
+    results.push(
+      mapStudentProjectRow(
+        row.sp,
+        row.project,
+        taskRows.map(mapProjectTaskRow)
+      )
+    );
+  }
+  return results;
 }
 
-// Catalog endpoints
-router.get('/projects', requireAuth, (req: AuthenticatedRequest, res) => {
+router.get('/projects', requireAuth, async (req: AuthRequest, res) => {
   try {
+    await ensureCatalogSeeded();
     const userId = req.user!.userId;
     const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
     const difficulty = typeof req.query.difficulty === 'string' ? req.query.difficulty.trim() : '';
 
-    const rows = db.prepare('SELECT * FROM projects ORDER BY id ASC').all() as Array<
-      Record<string, unknown>
-    >;
-    let projects = rows.map(mapProjectCatalogRow);
+    const rows = await db.select().from(projects).orderBy(asc(projects.id));
+    let catalog = rows.map(mapProjectCatalogRow);
 
-    const profileRow = db
-      .prepare('SELECT * FROM student_profiles WHERE user_id = ?')
-      .get(userId) as Record<string, unknown> | undefined;
-    const profile = profileRow ? mapProfileRow(profileRow) : null;
+    const profileRows = await db
+      .select()
+      .from(studentProfiles)
+      .where(eq(studentProfiles.userId, userId))
+      .limit(1);
+    const profile = profileRows[0] ? mapProfileRow(profileRows[0]) : null;
 
     let career = null;
     if (profile?.selected_career_id) {
-      const cRow = db
-        .prepare('SELECT * FROM careers WHERE id = ?')
-        .get(profile.selected_career_id) as Record<string, unknown> | undefined;
-      if (cRow) career = mapCareerRow(cRow);
+      const cRows = await db
+        .select()
+        .from(careers)
+        .where(eq(careers.id, profile.selected_career_id))
+        .limit(1);
+      if (cRows[0]) career = mapCareerRow(cRows[0]);
     }
 
-    const latestAnalysisRow = db
-      .prepare('SELECT * FROM career_analyses WHERE user_id = ? ORDER BY id DESC LIMIT 1')
-      .get(userId) as Record<string, unknown> | undefined;
-    const latestAnalysis = latestAnalysisRow
-      ? safeJsonParse<CareerAnalysisData | null>(latestAnalysisRow.analysis_json, null)
+    const latestAnalysisRows = await db
+      .select()
+      .from(careerAnalyses)
+      .where(eq(careerAnalyses.userId, userId))
+      .orderBy(desc(careerAnalyses.id))
+      .limit(1);
+    const latestAnalysis = latestAnalysisRows[0]
+      ? safeJsonParse<CareerAnalysisData | null>(latestAnalysisRows[0].analysisJson, null)
       : null;
 
     const missingSkills = latestAnalysis
       ? latestAnalysis.missing_skills.map((m) => m.skill)
       : career?.required_skills ?? [];
 
-    projects = rankRecommendedProjects(
-      projects,
+    catalog = rankRecommendedProjects(
+      catalog,
       career,
       profile?.existing_skills ?? [],
       missingSkills,
@@ -79,22 +104,22 @@ router.get('/projects', requireAuth, (req: AuthenticatedRequest, res) => {
     );
 
     if (category && category !== 'All') {
-      projects = projects.filter((p) => p.category.toLowerCase() === category.toLowerCase());
+      catalog = catalog.filter((p) => p.category.toLowerCase() === category.toLowerCase());
     }
     if (difficulty && difficulty !== 'All') {
-      projects = projects.filter((p) => p.difficulty.toLowerCase() === difficulty.toLowerCase());
+      catalog = catalog.filter((p) => p.difficulty.toLowerCase() === difficulty.toLowerCase());
     }
 
-    const studentProjects = loadStudentProjectsForUser(userId);
+    const builds = await loadStudentProjectsForUser(userId);
     const activeByProjectId = new Map<number, number>();
-    for (const sp of studentProjects) {
+    for (const sp of builds) {
       if (!activeByProjectId.has(sp.project_id)) {
         activeByProjectId.set(sp.project_id, sp.id);
       }
     }
 
     res.json({
-      projects: projects.map((p) => ({
+      projects: catalog.map((p) => ({
         ...p,
         existing_student_project_id: activeByProjectId.get(p.id) ?? null,
       })),
@@ -105,31 +130,33 @@ router.get('/projects', requireAuth, (req: AuthenticatedRequest, res) => {
   }
 });
 
-router.get('/projects/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+router.get('/projects/:id', requireAuth, async (req: AuthRequest, res) => {
   try {
+    await ensureCatalogSeeded();
     const projectId = Number(req.params.id);
     if (!Number.isInteger(projectId) || projectId <= 0) {
       res.status(400).json({ error: 'Invalid project ID.' });
       return;
     }
 
-    const row = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId) as
-      | Record<string, unknown>
-      | undefined;
-    if (!row) {
+    const rows = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
+    if (!rows[0]) {
       res.status(404).json({ error: 'Project not found.' });
       return;
     }
 
-    const project = mapProjectCatalogRow(row);
-    const existingBuild = db
-      .prepare('SELECT id FROM student_projects WHERE user_id = ? AND project_id = ? ORDER BY id DESC LIMIT 1')
-      .get(req.user!.userId, projectId) as { id: number } | undefined;
+    const project = mapProjectCatalogRow(rows[0]);
+    const existingBuildRows = await db
+      .select({ id: studentProjects.id })
+      .from(studentProjects)
+      .where(and(eq(studentProjects.userId, req.user!.userId), eq(studentProjects.projectId, projectId)))
+      .orderBy(desc(studentProjects.id))
+      .limit(1);
 
     res.json({
       project: {
         ...project,
-        existing_student_project_id: existingBuild?.id ?? null,
+        existing_student_project_id: existingBuildRows[0]?.id ?? null,
       },
     });
   } catch (err) {
@@ -138,9 +165,9 @@ router.get('/projects/:id', requireAuth, (req: AuthenticatedRequest, res) => {
   }
 });
 
-// Signature "BUILD THIS" endpoint — prevents duplicate active builds
-router.post('/projects/:id/build', requireAuth, (req: AuthenticatedRequest, res) => {
+router.post('/projects/:id/build', requireAuth, async (req: AuthRequest, res) => {
   try {
+    await ensureCatalogSeeded();
     const projectId = Number(req.params.id);
     if (!Number.isInteger(projectId) || projectId <= 0) {
       res.status(400).json({ error: 'Invalid project ID.' });
@@ -148,60 +175,64 @@ router.post('/projects/:id/build', requireAuth, (req: AuthenticatedRequest, res)
     }
 
     const userId = req.user!.userId;
-    const projectRow = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId) as
-      | Record<string, unknown>
-      | undefined;
-    if (!projectRow) {
+    const projectRows = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
+    if (!projectRows[0]) {
       res.status(404).json({ error: 'Project not found.' });
       return;
     }
 
-    // Prevent accidental duplicate active builds of the same project
-    const existingActive = db
-      .prepare(
-        "SELECT id FROM student_projects WHERE user_id = ? AND project_id = ? AND status = 'active' LIMIT 1"
+    const existingActive = await db
+      .select({ id: studentProjects.id })
+      .from(studentProjects)
+      .where(
+        and(
+          eq(studentProjects.userId, userId),
+          eq(studentProjects.projectId, projectId),
+          eq(studentProjects.status, 'active')
+        )
       )
-      .get(userId, projectId) as { id: number } | undefined;
+      .limit(1);
 
-    if (existingActive) {
-      const builds = loadStudentProjectsForUser(userId);
-      const resumed = builds.find((b) => b.id === existingActive.id);
-      res.json({
-        resumed: true,
-        studentProject: resumed,
-      });
+    if (existingActive[0]) {
+      const builds = await loadStudentProjectsForUser(userId);
+      const resumed = builds.find((b) => b.id === existingActive[0].id);
+      res.json({ resumed: true, studentProject: resumed });
       return;
     }
 
-    const project = mapProjectCatalogRow(projectRow);
-    const insertBuild = db
-      .prepare('INSERT INTO student_projects (user_id, project_id, status, completion_percentage) VALUES (?, ?, ?, 0)')
-      .run(userId, projectId, 'active');
-    const studentProjectId = Number(insertBuild.lastInsertRowid);
+    const project = mapProjectCatalogRow(projectRows[0]);
+    const [insertedBuild] = await db
+      .insert(studentProjects)
+      .values({
+        userId,
+        projectId,
+        status: 'active',
+        completionPercentage: 0,
+      })
+      .returning();
 
-    const insertTask = db.prepare(
-      'INSERT INTO project_tasks (student_project_id, step_order, task_title, is_completed) VALUES (?, ?, ?, 0)'
-    );
-    project.task_checklist.forEach((taskTitle, index) => {
-      insertTask.run(studentProjectId, index + 1, taskTitle);
-    });
+    for (let idx = 0; idx < project.task_checklist.length; idx++) {
+      await db.insert(projectTasks).values({
+        studentProjectId: insertedBuild.id,
+        stepOrder: idx + 1,
+        taskTitle: project.task_checklist[idx],
+        isCompleted: false,
+      });
+    }
 
-    const builds = loadStudentProjectsForUser(userId);
-    const created = builds.find((b) => b.id === studentProjectId);
+    const builds = await loadStudentProjectsForUser(userId);
+    const created = builds.find((b) => b.id === insertedBuild.id);
 
-    res.status(201).json({
-      resumed: false,
-      studentProject: created,
-    });
+    res.status(201).json({ resumed: false, studentProject: created });
   } catch (err) {
     console.error('Build This error:', err);
     res.status(500).json({ error: 'Failed to create project workspace.' });
   }
 });
 
-router.get('/student/projects', requireAuth, (req: AuthenticatedRequest, res) => {
+router.get('/student/projects', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const builds = loadStudentProjectsForUser(req.user!.userId);
+    const builds = await loadStudentProjectsForUser(req.user!.userId);
     res.json({ studentProjects: builds });
   } catch (err) {
     console.error('List student projects error:', err);
@@ -209,7 +240,7 @@ router.get('/student/projects', requireAuth, (req: AuthenticatedRequest, res) =>
   }
 });
 
-router.get('/student/projects/:studentProjectId', requireAuth, (req: AuthenticatedRequest, res) => {
+router.get('/student/projects/:studentProjectId', requireAuth, async (req: AuthRequest, res) => {
   try {
     const spId = Number(req.params.studentProjectId);
     if (!Number.isInteger(spId) || spId <= 0) {
@@ -217,7 +248,7 @@ router.get('/student/projects/:studentProjectId', requireAuth, (req: Authenticat
       return;
     }
 
-    const builds = loadStudentProjectsForUser(req.user!.userId);
+    const builds = await loadStudentProjectsForUser(req.user!.userId);
     const match = builds.find((b) => b.id === spId);
     if (!match) {
       res.status(404).json({ error: 'Project workspace not found.' });
@@ -231,7 +262,7 @@ router.get('/student/projects/:studentProjectId', requireAuth, (req: Authenticat
   }
 });
 
-router.put('/student/projects/tasks/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+router.put('/student/projects/tasks/:id', requireAuth, async (req: AuthRequest, res) => {
   try {
     const taskId = Number(req.params.id);
     if (!Number.isInteger(taskId) || taskId <= 0) {
@@ -240,50 +271,59 @@ router.put('/student/projects/tasks/:id', requireAuth, (req: AuthenticatedReques
     }
 
     const userId = req.user!.userId;
-    const taskRow = db
-      .prepare(`
-        SELECT pt.*, sp.user_id
-        FROM project_tasks pt
-        JOIN student_projects sp ON sp.id = pt.student_project_id
-        WHERE pt.id = ?
-      `)
-      .get(taskId) as (Record<string, unknown> & { user_id: number }) | undefined;
+    const joined = await db
+      .select({
+        task: projectTasks,
+        ownerUserId: studentProjects.userId,
+      })
+      .from(projectTasks)
+      .innerJoin(studentProjects, eq(studentProjects.id, projectTasks.studentProjectId))
+      .where(eq(projectTasks.id, taskId))
+      .limit(1);
 
-    if (!taskRow || Number(taskRow.user_id) !== userId) {
+    if (!joined[0] || joined[0].ownerUserId !== userId) {
       res.status(404).json({ error: 'Project task not found.' });
       return;
     }
 
-    const studentProjectId = Number(taskRow.student_project_id);
+    const currentTask = joined[0].task;
+    const studentProjectId = currentTask.studentProjectId;
     const nextCompleted =
       typeof req.body?.is_completed === 'boolean'
         ? req.body.is_completed
-        : !Boolean(taskRow.is_completed);
+        : !currentTask.isCompleted;
 
-    db.prepare('UPDATE project_tasks SET is_completed = ?, completed_at = ? WHERE id = ?').run(
-      nextCompleted ? 1 : 0,
-      nextCompleted ? new Date().toISOString() : null,
-      taskId
-    );
+    await db
+      .update(projectTasks)
+      .set({
+        isCompleted: nextCompleted,
+        completedAt: nextCompleted ? new Date() : null,
+      })
+      .where(eq(projectTasks.id, taskId));
 
-    const allTaskRows = db
-      .prepare('SELECT * FROM project_tasks WHERE student_project_id = ? ORDER BY step_order ASC, id ASC')
-      .all(studentProjectId) as Array<Record<string, unknown>>;
+    const allTaskRows = await db
+      .select()
+      .from(projectTasks)
+      .where(eq(projectTasks.studentProjectId, studentProjectId))
+      .orderBy(asc(projectTasks.stepOrder), asc(projectTasks.id));
 
-    const completedCount = allTaskRows.filter((t) => Boolean(t.is_completed)).length;
+    const completedCount = allTaskRows.filter((t) => t.isCompleted).length;
     const pct = calculateCompletionPercentage(completedCount, allTaskRows.length);
     const nextStatus = pct === 100 && allTaskRows.length > 0 ? 'completed' : 'active';
 
-    db.prepare(
-      'UPDATE student_projects SET completion_percentage = ?, status = ?, completed_at = ? WHERE id = ?'
-    ).run(pct, nextStatus, nextStatus === 'completed' ? new Date().toISOString() : null, studentProjectId);
+    await db
+      .update(studentProjects)
+      .set({
+        completionPercentage: pct,
+        status: nextStatus,
+        completedAt: nextStatus === 'completed' ? new Date() : null,
+      })
+      .where(eq(studentProjects.id, studentProjectId));
 
-    const builds = loadStudentProjectsForUser(userId);
+    const builds = await loadStudentProjectsForUser(userId);
     const updatedBuild = builds.find((b) => b.id === studentProjectId);
 
-    res.json({
-      studentProject: updatedBuild,
-    });
+    res.json({ studentProject: updatedBuild });
   } catch (err) {
     console.error('Update project task error:', err);
     res.status(500).json({ error: 'Failed to update project task progress.' });

@@ -3,7 +3,6 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createServer as createViteServer } from 'vite';
-import { initDatabase, db } from './server/database/db.ts';
 import authRoutes from './server/routes/auth.ts';
 import studentRoutes from './server/routes/student.ts';
 import careerRoutes from './server/routes/careers.ts';
@@ -15,28 +14,16 @@ import portfolioRoutes from './server/routes/portfolio.ts';
 import dashboardRoutes from './server/routes/dashboard.ts';
 
 async function startServer() {
-  initDatabase();
-
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
-    try {
-      const row = db.prepare('SELECT COUNT(*) as careersCount FROM careers').get() as { careersCount: number };
-      res.json({
-        status: 'ok',
-        service: 'devora-api',
-        database: 'connected',
-        careersSeeded: row.careersCount,
-        aiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
-      });
-    } catch (err) {
-      res.status(500).json({
-        status: 'error',
-        error: err instanceof Error ? err.message : 'Database check failed',
-      });
-    }
+    res.json({
+      status: 'ok',
+      service: 'devora-api',
+      aiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
+    });
   });
 
   app.use('/api/auth', authRoutes);

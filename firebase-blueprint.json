@@ -1,0 +1,191 @@
+{
+  "entities": {
+    "UserWorkspacePreference": {
+      "title": "UserWorkspacePreference",
+      "description": "User workspace preferences such as theme and selected career focus, isolated from PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning student.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "preferredTheme": {
+          "type": "string",
+          "description": "Preferred UI color mode.",
+          "enum": ["light", "dark"],
+          "maxLength": 10
+        },
+        "selectedCareerSlug": {
+          "type": "string",
+          "description": "Slug of the active target career.",
+          "maxLength": 100,
+          "pattern": "^[a-z0-9\\-]*$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest preference update."
+        }
+      },
+      "required": ["uid", "preferredTheme", "selectedCareerSlug", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Isolated private PII record for the authenticated student.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning student.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Student display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile sync."
+        }
+      },
+      "required": ["uid", "email", "displayName", "updatedAt"]
+    },
+    "SavedMarketInsight": {
+      "title": "SavedMarketInsight",
+      "description": "Search-grounded career market insight bookmarked by a student in Firestore.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning student.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "careerSlug": {
+          "type": "string",
+          "description": "Target career slug.",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "careerTitle": {
+          "type": "string",
+          "description": "Target career display title.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "query": {
+          "type": "string",
+          "description": "Search grounding prompt or topic.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "summary": {
+          "type": "string",
+          "description": "Grounded summary synthesized with Google Search.",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "sourceUrls": {
+          "type": "array",
+          "description": "Verified HTTPS source URLs from Google Search grounding (max 8)."
+        },
+        "sourceTitles": {
+          "type": "array",
+          "description": "Source page titles corresponding to sourceUrls (max 8)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["uid", "careerSlug", "careerTitle", "query", "summary", "sourceUrls", "sourceTitles", "createdAt"]
+    },
+    "ProjectBuildNote": {
+      "title": "ProjectBuildNote",
+      "description": "Personal study and engineering note attached to a student workspace.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning student.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectTitle": {
+          "type": "string",
+          "description": "Related project or career title.",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "content": {
+          "type": "string",
+          "description": "Engineering note body.",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "description": "Note lifecycle status.",
+          "enum": ["active", "archived"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "projectTitle", "content", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/preferences/workspace": {
+      "schema": {
+        "$ref": "#/entities/UserWorkspacePreference"
+      },
+      "description": "Stores non-PII student workspace preferences keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/private/profile": {
+      "schema": {
+        "$ref": "#/entities/UserPrivateProfile"
+      },
+      "description": "Isolated PII profile record readable and writable strictly by the verified owner."
+    },
+    "/users/{userId}/marketInsights/{insightId}": {
+      "schema": {
+        "$ref": "#/entities/SavedMarketInsight"
+      },
+      "description": "Bookmarked Google Search-grounded career market insights saved by the student."
+    },
+    "/users/{userId}/buildNotes/{noteId}": {
+      "schema": {
+        "$ref": "#/entities/ProjectBuildNote"
+      },
+      "description": "Personal engineering and roadmap study notes scoped to the student."
+    }
+  }
+}

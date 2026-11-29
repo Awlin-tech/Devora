@@ -105,7 +105,7 @@ export default function RoadmapPage() {
             type="button"
             onClick={handleGenerateRoadmap}
             disabled={generating}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-[#22D3EE] text-[#0B1020] hover:bg-[#38BDF8] disabled:opacity-60 transition-colors whitespace-nowrap"
+            className="btn-primary !px-4 !py-2 !text-xs"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${generating ? 'animate-spin' : ''}`} />
             <span>{generating ? 'Generating Roadmap...' : 'Regenerate Roadmap'}</span>
@@ -114,32 +114,32 @@ export default function RoadmapPage() {
       }
     >
       {loading ? (
-        <div className="h-64 rounded-xl bg-[#151C30] border border-slate-800 animate-pulse" />
+        <div className="h-64 rounded-xl surface-card animate-pulse" />
       ) : (
         <div className="space-y-6">
           {error && (
             <div
               role="alert"
-              className="rounded-xl border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200"
+              className="rounded-xl border border-red-500/40 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-700 dark:text-red-200"
             >
               {error}
             </div>
           )}
 
           {!roadmap ? (
-            <div className="rounded-xl bg-[#151C30] border border-slate-800 p-8 text-center max-w-2xl mx-auto space-y-4">
-              <MapIcon className="w-10 h-10 text-[#22D3EE] mx-auto" />
-              <h2 className="font-display text-xl font-bold text-[#F8FAFC]">
+            <div className="rounded-xl surface-card p-8 text-center max-w-2xl mx-auto space-y-4">
+              <MapIcon className="w-10 h-10 text-indigo-600 dark:text-indigo-400 mx-auto" />
+              <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-50">
                 Build Your Personalised Learning Roadmap
               </h2>
-              <p className="text-sm text-[#94A3B8] leading-relaxed">
+              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                 Generate a structured phase-by-phase learning plan adapted to your target career, missing skills, experience level, and weekly hours.
               </p>
               <button
                 type="button"
                 onClick={handleGenerateRoadmap}
                 disabled={generating}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#22D3EE] text-[#0B1020] hover:bg-[#38BDF8]"
+                className="btn-primary"
               >
                 <span>{generating ? 'Generating...' : 'Generate My Roadmap'}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -148,11 +148,11 @@ export default function RoadmapPage() {
           ) : (
             <div className="space-y-6">
               {/* Roadmap Progress Header */}
-              <div className="rounded-xl bg-[#151C30] border border-slate-800 p-6 space-y-4">
+              <div className="rounded-xl surface-card p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#94A3B8] mb-1">
-                      <span className="text-[#22D3EE] font-medium">{roadmap.career_title}</span>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-1">
+                      <span className="text-indigo-600 dark:text-indigo-400 font-semibold">{roadmap.career_title}</span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono-tabular">{roadmap.total_weeks} weeks</span>
                       <span aria-hidden="true">·</span>
@@ -162,26 +162,26 @@ export default function RoadmapPage() {
                           : 'Devora Rule-Based Roadmap Engine'}
                       </span>
                     </div>
-                    <h2 className="font-display text-xl font-bold text-[#F8FAFC]">{roadmap.title}</h2>
+                    <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-50">{roadmap.title}</h2>
                   </div>
 
                   <div className="text-left sm:text-right shrink-0">
-                    <p className="font-mono-tabular text-2xl font-bold text-[#22D3EE]">
+                    <p className="font-mono-tabular text-2xl font-bold text-teal-600 dark:text-teal-400">
                       {roadmap.completion_percentage}%
                     </p>
-                    <p className="text-xs text-[#94A3B8] font-mono-tabular">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 font-mono-tabular">
                       {completedCount} of {totalCount} tasks completed
                     </p>
                   </div>
                 </div>
 
-                <div className="h-2 rounded-full bg-[#0B1020] overflow-hidden">
+                <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                   <div
-                    className="h-full bg-[#22D3EE] rounded-full transition-all duration-300"
+                    className="h-full bg-teal-600 dark:bg-teal-400 rounded-full transition-all duration-300"
                     style={{ width: `${roadmap.completion_percentage}%` }}
                   />
                 </div>
-                <p className="text-xs text-[#94A3B8]">{roadmap.source_note}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{roadmap.source_note}</p>
               </div>
 
               {/* Phases List */}
@@ -191,31 +191,31 @@ export default function RoadmapPage() {
                   return (
                     <section
                       key={phase.phaseNumber}
-                      className="rounded-xl bg-[#151C30] border border-slate-800 p-6 space-y-4"
+                      className="rounded-xl surface-card p-6 space-y-4"
                     >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800/80">
                         <div>
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#22D3EE] mb-1">
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-indigo-600 dark:text-indigo-400 font-semibold mb-1">
                             <span className="font-mono-tabular">Phase 0{phase.phaseNumber}</span>
                             <span aria-hidden="true">·</span>
                             <span>{phase.duration}</span>
                           </div>
-                          <h3 className="font-display text-lg font-semibold text-[#F8FAFC]">
+                          <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-50">
                             {phase.phaseTitle}
                           </h3>
                         </div>
-                        <span className="text-xs font-mono-tabular text-[#94A3B8]">
+                        <span className="text-xs font-mono-tabular text-slate-500 dark:text-slate-400">
                           {phaseDone}/{phase.tasks.length} tasks done
                         </span>
                       </div>
 
-                      <div className="grid sm:grid-cols-2 gap-3 text-xs text-[#94A3B8]">
+                      <div className="grid sm:grid-cols-2 gap-3 text-xs text-slate-600 dark:text-slate-400">
                         <p>
-                          <span className="text-[#F8FAFC] font-medium">Skills: </span>
+                          <span className="text-slate-900 dark:text-slate-100 font-medium">Skills: </span>
                           {phase.skills.join(', ')}
                         </p>
                         <p>
-                          <span className="text-[#F8FAFC] font-medium">Topics: </span>
+                          <span className="text-slate-900 dark:text-slate-100 font-medium">Topics: </span>
                           {phase.topics.join(' · ')}
                         </p>
                       </div>
@@ -226,8 +226,8 @@ export default function RoadmapPage() {
                             key={task.id}
                             className={`rounded-xl border p-4 transition-colors ${
                               task.is_completed
-                                ? 'bg-[#0B1020]/60 border-[#22D3EE]/30'
-                                : 'bg-[#0B1020] border-slate-800'
+                                ? 'bg-teal-50/70 dark:bg-teal-950/20 border-teal-300 dark:border-teal-500/40'
+                                : 'bg-slate-50 dark:bg-[#090D16] border-slate-200 dark:border-slate-800'
                             }`}
                           >
                             <div className="flex items-start gap-3">
@@ -238,35 +238,35 @@ export default function RoadmapPage() {
                                 aria-label={`Mark "${task.task_title}" as ${
                                   task.is_completed ? 'incomplete' : 'completed'
                                 }`}
-                                className="mt-0.5 text-[#22D3EE] hover:opacity-80 shrink-0"
+                                className="mt-0.5 text-teal-600 dark:text-teal-400 hover:opacity-80 shrink-0"
                               >
                                 {task.is_completed ? (
                                   <CheckSquare className="w-5 h-5" />
                                 ) : (
-                                  <Square className="w-5 h-5 text-[#64748B]" />
+                                  <Square className="w-5 h-5 text-slate-400 dark:text-slate-500" />
                                 )}
                               </button>
                               <div className="flex-1 space-y-1.5 min-w-0">
                                 <p
                                   className={`text-sm font-medium ${
                                     task.is_completed
-                                      ? 'line-through text-[#94A3B8]'
-                                      : 'text-[#F8FAFC]'
+                                      ? 'line-through text-slate-500 dark:text-slate-400'
+                                      : 'text-slate-900 dark:text-slate-100'
                                   }`}
                                 >
                                   {task.task_title}
                                 </p>
-                                <div className="grid sm:grid-cols-3 gap-2 text-xs text-[#94A3B8]">
+                                <div className="grid sm:grid-cols-3 gap-2 text-xs text-slate-600 dark:text-slate-400">
                                   <p>
-                                    <span className="text-[#F8FAFC] font-medium">Milestone: </span>
+                                    <span className="text-slate-900 dark:text-slate-100 font-medium">Milestone: </span>
                                     {task.milestone}
                                   </p>
                                   <p>
-                                    <span className="text-[#F8FAFC] font-medium">Resource: </span>
+                                    <span className="text-slate-900 dark:text-slate-100 font-medium">Resource: </span>
                                     {task.recommended_resource}
                                   </p>
                                   <p>
-                                    <span className="text-[#F8FAFC] font-medium">Activity: </span>
+                                    <span className="text-slate-900 dark:text-slate-100 font-medium">Activity: </span>
                                     {task.practical_activity}
                                   </p>
                                 </div>
@@ -280,13 +280,13 @@ export default function RoadmapPage() {
                 })}
               </div>
 
-              <div className="rounded-xl bg-[#151C30] border border-slate-800 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <p className="text-sm text-[#94A3B8]">
+              <div className="rounded-xl surface-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <p className="text-sm text-slate-600 dark:text-slate-400">
                   Ready to turn these skills into proof? Pick a recommended project and launch your Build Workspace.
                 </p>
                 <Link
                   to="/projects"
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-[#22D3EE] text-[#0B1020] hover:bg-[#38BDF8] whitespace-nowrap shrink-0"
+                  className="btn-primary !px-4 !py-2.5 !text-xs"
                 >
                   <span>Discover Recommended Projects</span>
                   <ArrowRight className="w-3.5 h-3.5" />

@@ -1,6 +1,9 @@
 import { Router } from 'express';
-import { db } from '../database/db.ts';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
+import { eq, sql } from 'drizzle-orm';
+import { db } from '../../src/db/index.ts';
+import { careers, studentProfiles, users } from '../../src/db/schema.ts';
+import { ensureCatalogSeeded } from '../../src/db/seed.ts';
+import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
 import { mapProfileRow } from '../utils/mappers.ts';
 
 const router = Router();
@@ -18,25 +21,28 @@ function toStringArray(value: unknown): string[] {
   return [];
 }
 
-router.get('/profile', requireAuth, (req: AuthenticatedRequest, res) => {
+router.get('/profile', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const row = db
-      .prepare('SELECT * FROM student_profiles WHERE user_id = ?')
-      .get(req.user!.userId) as Record<string, unknown> | undefined;
+    const rows = await db
+      .select()
+      .from(studentProfiles)
+      .where(eq(studentProfiles.userId, req.user!.userId))
+      .limit(1);
 
-    if (!row) {
+    if (!rows[0]) {
       res.status(404).json({ error: 'Student profile not found.' });
       return;
     }
-    res.json({ profile: mapProfileRow(row) });
+    res.json({ profile: mapProfileRow(rows[0]) });
   } catch (err) {
     console.error('Get profile error:', err);
     res.status(500).json({ error: 'Failed to load student profile.' });
   }
 });
 
-router.put('/profile', requireAuth, (req: AuthenticatedRequest, res) => {
+router.put('/profile', requireAuth, async (req: AuthRequest, res) => {
   try {
+    await ensureCatalogSeeded();
     const userId = req.user!.userId;
     const body = req.body ?? {};
 
@@ -68,88 +74,69 @@ router.put('/profile', requireAuth, (req: AuthenticatedRequest, res) => {
         : null;
 
     if (!selectedCareerId && preferredRoles.length > 0) {
-      const matchedCareer = db
-        .prepare('SELECT id FROM careers WHERE LOWER(title) = LOWER(?)')
-        .get(preferredRoles[0]) as { id: number } | undefined;
-      if (matchedCareer) {
-        selectedCareerId = matchedCareer.id;
+      const matched = await db
+        .select({ id: careers.id })
+        .from(careers)
+        .where(sql`LOWER(${careers.title}) = LOWER(${preferredRoles[0]})`)
+        .limit(1);
+      if (matched[0]) {
+        selectedCareerId = matched[0].id;
       }
     }
 
-    const existingProfile = db
-      .prepare('SELECT id, selected_career_id FROM student_profiles WHERE user_id = ?')
-      .get(userId) as { id: number; selected_career_id: number | null } | undefined;
+    const existingRows = await db
+      .select({ id: studentProfiles.id, selectedCareerId: studentProfiles.selectedCareerId })
+      .from(studentProfiles)
+      .where(eq(studentProfiles.userId, userId))
+      .limit(1);
 
-    const finalCareerId = selectedCareerId ?? existingProfile?.selected_career_id ?? null;
+    const finalCareerId = selectedCareerId ?? existingRows[0]?.selectedCareerId ?? null;
 
-    if (existingProfile) {
-      db.prepare(`
-        UPDATE student_profiles SET
-          full_name = ?,
-          education_level = ?,
-          degree = ?,
-          branch = ?,
-          academic_year = ?,
-          existing_skills_json = ?,
-          interests_json = ?,
-          programming_experience = ?,
-          preferred_roles_json = ?,
-          weekly_hours = ?,
-          target_timeline_weeks = ?,
-          career_goal = ?,
-          selected_career_id = ?,
-          onboarding_completed = 1,
-          updated_at = datetime('now')
-        WHERE user_id = ?
-      `).run(
-        fullName,
-        educationLevel,
-        degree,
-        branch,
-        academicYear,
-        JSON.stringify(existingSkills),
-        JSON.stringify(interests),
-        experience,
-        JSON.stringify(preferredRoles),
-        weeklyHours,
-        targetTimelineWeeks,
-        careerGoal,
-        finalCareerId,
-        userId
-      );
-    } else {
-      db.prepare(`
-        INSERT INTO student_profiles (
-          user_id, full_name, education_level, degree, branch, academic_year,
-          existing_skills_json, interests_json, programming_experience,
-          preferred_roles_json, weekly_hours, target_timeline_weeks,
-          career_goal, selected_career_id, onboarding_completed
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-      `).run(
+    const [savedProfile] = await db
+      .insert(studentProfiles)
+      .values({
         userId,
         fullName,
         educationLevel,
         degree,
         branch,
         academicYear,
-        JSON.stringify(existingSkills),
-        JSON.stringify(interests),
-        experience,
-        JSON.stringify(preferredRoles),
+        existingSkillsJson: JSON.stringify(existingSkills),
+        interestsJson: JSON.stringify(interests),
+        programmingExperience: experience,
+        preferredRolesJson: JSON.stringify(preferredRoles),
         weeklyHours,
         targetTimelineWeeks,
         careerGoal,
-        finalCareerId
-      );
-    }
+        selectedCareerId: finalCareerId,
+        onboardingCompleted: true,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: studentProfiles.userId,
+        set: {
+          fullName,
+          educationLevel,
+          degree,
+          branch,
+          academicYear,
+          existingSkillsJson: JSON.stringify(existingSkills),
+          interestsJson: JSON.stringify(interests),
+          programmingExperience: experience,
+          preferredRolesJson: JSON.stringify(preferredRoles),
+          weeklyHours,
+          targetTimelineWeeks,
+          careerGoal,
+          selectedCareerId: finalCareerId,
+          onboardingCompleted: true,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
 
-    db.prepare('UPDATE users SET name = ? WHERE id = ?').run(fullName, userId);
+    await db.update(users).set({ name: fullName }).where(eq(users.id, userId));
 
-    const updated = db
-      .prepare('SELECT * FROM student_profiles WHERE user_id = ?')
-      .get(userId) as Record<string, unknown>;
-
-    res.json({ profile: mapProfileRow(updated) });
+    res.json({ profile: mapProfileRow(savedProfile) });
   } catch (err) {
     console.error('Update profile error:', err);
     res.status(500).json({ error: 'Failed to save student profile.' });
