@@ -9,79 +9,96 @@
 Technology students frequently learn programming languages and frameworks in isolation without knowing which skills matter for their target role, what they are missing, or how to demonstrate competence to recruiters. Scattered tutorials create false confidence without structured milestones or portfolio-ready proof.
 
 ## 2. Our Solution
-**DEVORA** is a full-stack career development and project-building platform that transforms career ambitions into structured learning journeys and practical project execution. It connects a student's academic profile, skill assessment results, target career, AI skill-gap analysis, personalised roadmap, guided project workspaces, and portfolio showcase into one end-to-end flow.
+**DEVORA** is a full-stack career development and project-building platform that transforms career ambitions into structured learning journeys and practical project execution. It connects a student's academic profile, skill assessment results, target career, AI skill-gap analysis, live web-grounded market research, personalised roadmap, guided project workspaces, and portfolio showcase into one end-to-end flow.
 
 ## 3. What Makes Devora Different — Career-to-Project Intelligence
 Instead of stopping at generic career descriptions or static roadmaps, Devora connects every gap directly to an actionable build:
 1. **Student Profile & Benchmarking** — Combines degree, weekly available hours, self-reported skills, and a 7-domain technical quiz.
-2. **AI Career Intelligence** — Pinpoints missing skills with priority levels (`High`, `Medium`, `Low`), rationale, and recommended learning order.
+2. **AI Career Intelligence & Live Market Grounding** — Pinpoints missing skills with priority levels (`High`, `Medium`, `Low`), rationale, and recommended learning order, paired with live Google Search-grounded industry briefs and verified web citations.
 3. **Personalised Roadmap** — Generates multi-phase weekly tasks, milestones, and resources tailored to the student's schedule.
-4. **Signature "Build This" Workspaces** — Every recommended project converts into a personal workspace checklist (`(completed tasks / total tasks) × 100`) that persists in SQL and feeds directly into the student's **Portfolio Showcase**.
+4. **Signature "Build This" Workspaces** — Every recommended project converts into a personal workspace checklist (`(completed tasks / total tasks) × 100`) alongside real-time synced engineering build notes, feeding directly into the student's **Portfolio Showcase**.
 
 ## 4. Key Features
-- **Landing Page & Career Explorer**: 10 seeded tech career tracks with required skills, technologies, responsibilities, and beginner project examples.
-- **Secure Authentication**: Student registration, login, logout, `bcrypt` password hashing, and JWT authentication via `HttpOnly` cookies + Bearer headers.
+- **Landing Page & Career Explorer**: 10 seeded tech career tracks with required skills, technologies, responsibilities, beginner project examples, and live market search grounding.
+- **Google Authentication & Session Security**: Google Sign-In via Firebase Authentication (`signInWithPopup`) with in-memory ID tokens verified on the server via `firebase-admin`.
+- **Light & Dark Themes**: Accessible light and dark UI modes persisted via `localStorage` and synchronized to Firestore workspace preferences.
 - **Student Onboarding**: Captures degree, branch, academic year, skills, interests, experience level, weekly hours, and target timeline.
 - **Multi-Domain Skill Assessment**: 14 multiple-choice questions across Programming, DSA, Web Development, Database Management, Mathematics, AI/ML, and Cybersecurity—clearly distinguishing quiz scores from self-reported skills.
 - **AI Career Intelligence & Personalised Roadmaps**: Powered by Gemini AI (`gemini-4-hydrogen`) on the backend with strict JSON schema validation and a clearly labeled deterministic rule-based fallback engine.
-- **Project Discovery & "Build This" Workspace**: Category & difficulty filters, recommendation explanations, duplicate-build protection, and persistent task checklists.
-- **Student Dashboard, Portfolio & Progress Analytics**: Answers *"Where am I now?"*, *"Where do I want to go?"*, and *"What should I do next?"* alongside transparent Recharts visualizations.
+- **Live Google Search Grounding**: Queries real-time web sources (`googleSearch`) for role hiring expectations, frameworks, and project benchmarks with clickable source citations and Firestore bookmarking.
+- **Project Discovery & "Build This" Workspace**: Category & difficulty filters, recommendation explanations, duplicate-build protection, persistent task checklists, and real-time Firestore engineering build notes.
+- **Student Dashboard, Portfolio & Progress Analytics**: Answers *"Where am I now?"*, *"Where do I want to go?"*, and *"What should I do next?"* alongside Recharts visualizations.
 
 ## 5. Technology Stack
-- **Frontend**: React 19, Vite, TypeScript, Tailwind CSS v4, React Router, Axios, Lucide React, Recharts.
-- **Backend**: Node.js, Express.js, JWT (`jsonwebtoken`), `bcryptjs`.
-- **Database**: Embedded relational SQLite (`node:sqlite` with foreign keys) + MySQL 8.0 reference DDL (`server/database/schema_mysql.sql`).
-- **AI**: Google `@google/genai` SDK (`gemini-4-hydrogen`) executed strictly server-side with structured JSON schemas.
+- **Frontend**: React 18, Vite, TypeScript, Tailwind CSS, React Router, Axios, Lucide React, Recharts.
+- **Backend**: Node.js, Express.js, Firebase Admin SDK (`firebase-admin` token verification).
+- **Relational Database**: Cloud SQL (PostgreSQL) via Drizzle ORM (`drizzle-orm`, `pg`, `drizzle-kit`).
+- **Real-Time Document Store & Auth**: Firebase Authentication (Google Sign-In) & Cloud Firestore with schema-validated security rules (`firestore.rules`).
+- **AI & Grounding**: Google `@google/genai` SDK (`gemini-4-hydrogen`) executed strictly server-side for structured JSON generation and Google Search Grounding.
 
 ## 6. Architecture Overview
 ```
-src/                  React SPA (Landing, Auth, Onboarding, Explorer, Assessment, AI Analysis, Roadmap, Projects, Workspace, Portfolio, Analytics)
-src/utils/            Pure decoupled calculation, scoring, validation, and rule-based fallback logic + node:test suite
+src/
+  pages/              React SPA routes (Landing, Login/Register, Onboarding, Explorer, Assessment, AI Analysis, Roadmap, Projects, Workspace, Portfolio, Analytics)
+  components/         UI shell, ErrorBoundary, ThemeToggle, CareerMarketSearchPanel, FirestoreBuildNotesPanel
+  context/            AuthContext (Firebase Auth + Cloud SQL session), ThemeContext, ToastContext
+  lib/                Client Firebase SDK setup (firebase.ts) & server Firebase Admin SDK (firebase-admin.ts)
+  services/           Axios API client (in-memory Bearer token) & Firestore service (firestoreService.ts)
+  db/                 Drizzle ORM PostgreSQL schema (14 tables), lazy pg.Pool, user provisioning & idempotent catalog seeder
+  middleware/         Server-side Firebase ID token verification (requireAuth)
+  utils/              Pure career scoring, validation, theme, grounding sanitization & rule-based fallback logic + node:test suites
 server.ts             Express server + Vite middleware (port 3000) + /api/health
-server/database/      SQLite initialization/seed (db.ts) & MySQL DDL (schema_mysql.sql)
-server/middleware/    JWT + HttpOnly cookie + CSRF origin/header verification
-server/services/      Server-side Gemini AI integration + schema validation
-server/routes/        Modular REST endpoints (/api/auth, /api/student, /api/careers, /api/assessments, /api/ai, /api/roadmaps, /api/projects, /api/portfolio, /api/dashboard, /api/analytics)
+server/
+  services/           Server-side Gemini AI & Google Search Grounding service + schema validation
+  routes/             Modular REST APIs (/api/auth, /api/student, /api/careers, /api/assessments, /api/ai, /api/roadmaps, /api/projects, /api/portfolio, /api/dashboard, /api/analytics)
+  utils/              Drizzle-to-API response mappers
+firebase-blueprint.json & firestore.rules
+                      Firestore data schema blueprint, ESLint-verified security rules, and rule test suite
 ```
 
-## 7. Database Setup
-The application automatically initializes and seeds the relational SQLite database (`data/devora.sqlite`) on server startup with 10 careers, 14 assessment questions, 12 projects, and a demo student profile. For external MySQL deployments, use `server/database/schema_mysql.sql`.
+## 7. Database & Security Architecture
+- **Cloud SQL (PostgreSQL)**: Stores core relational records (`users`, `student_profiles`, `careers`, `assessments`, `assessment_questions`, `skill_assessments`, `assessment_answers`, `career_analyses`, `roadmaps`, `roadmap_tasks`, `projects`, `student_projects`, `project_tasks`, `portfolio_projects`). Catalog tables (`careers`, `assessments`, `assessment_questions`, `projects`) seed lazily and idempotently on demand.
+- **Cloud Firestore**: Stores user-owned workspace preferences (`/users/{userId}/preferences/workspace`), isolated private profile metadata (`/users/{userId}/private/profile`), saved Google Search market insights (`/users/{userId}/marketInsights/{insightId}`), and engineering build notes (`/users/{userId}/buildNotes/{noteId}`). All reads/writes require verified-email ownership and strict field validation in `firestore.rules`.
 
 ## 8. Environment Variables
-Configured in `.env` (see `.env.example`):
-- `GEMINI_API_KEY`: Server-side Gemini API key (if omitted, Devora automatically switches to its clearly labeled deterministic rule-based fallback engine).
+Configured in `.env` / platform Secrets (see `.env.example`):
+- `GEMINI_API_KEY`: Server-side Gemini API key used for AI Career Intelligence, Roadmaps, and live Google Search Grounding. (If omitted or rate-limited, Career Intelligence and Roadmaps switch to Devora's clearly labeled deterministic rule-based fallback engine.)
 - `APP_URL`: Public application URL.
+- `SQL_HOST`, `SQL_DB_NAME`, `SQL_USER`, `SQL_PASSWORD`: Cloud SQL PostgreSQL runtime credentials.
+- `SQL_ADMIN_USER`, `SQL_ADMIN_PASSWORD`: Cloud SQL admin credentials for Drizzle schema migrations (`npx drizzle-kit push`).
 
-## 9. Installation & Running Instructions
+## 9. Installation, Testing & Running Instructions
 ```bash
 # 1. Install dependencies
 npm install
 
-# 2. Run unit tests for core career & scoring logic
-npx --yes tsx --test src/utils/careerLogic.test.ts
+# 2. Push Cloud SQL Drizzle schema (when credentials are configured)
+npx drizzle-kit push --config=src/db/drizzle.config.ts
 
-# 3. Start full-stack development server (Express + Vite on port 3000)
+# 3. Lint Firestore security rules & run unit/security tests
+npx eslint firestore.rules
+npx --yes tsx --test src/utils/careerLogic.test.ts src/utils/grounding.test.ts src/utils/theme.test.ts firestore.rules.test.ts
+
+# 4. Type-check the codebase
+npm run lint
+
+# 5. Start full-stack development server (Express + Vite on port 3000)
 npm run dev
 
-# 4. Production build & start
+# 6. Production build & start
 npm run build
 npm start
 ```
 
-## 10. AI Integration Explanation
-- All AI calls run exclusively on the backend (`server/services/aiService.ts`) using `@google/genai` (`gemini-4-hydrogen`) with `responseMimeType: "application/json"` and strict `responseSchema` enforcement.
-- Every AI payload is validated before saving or displaying (`validateAnalysisPayload` and `validateRoadmapPayload`).
-- If `GEMINI_API_KEY` is unavailable or returns an error, Devora falls back to `buildRuleBasedAnalysis` / `buildRuleBasedRoadmap` and explicitly labels the output source in the UI—never falsely presenting fallback output as LLM-generated.
+## 10. AI & Search Grounding Explanation
+- All `@google/genai` calls run exclusively on the backend (`server/services/aiService.ts`) using `gemini-4-hydrogen`.
+- **Structured Analysis & Roadmaps**: Enforce `responseMimeType: "application/json"` with `responseSchema` and validate output via `validateAnalysisPayload` / `validateRoadmapPayload`. If `GEMINI_API_KEY` is unavailable or returns an error, Devora falls back to `buildRuleBasedAnalysis` / `buildRuleBasedRoadmap` and explicitly labels the source in the UI.
+- **Live Market Search (`POST /api/ai/market-search`)**: Uses `{ googleSearch: {} }` tool grounding, extracts verified `http:`/`https:` citations from `groundingChunks`, and surfaces clickable source links alongside optional Firestore bookmarking.
 
-## 11. Demo Account Credentials
-You can register a new student account or sign in immediately via the **"Use Demo Student Account"** button on `/login`:
-- **Email:** `demo@devora.dev`
-- **Password:** `DevoraDemo2026!`
+## 11. Authentication & Sign-In
+Devora uses **Google Sign-In** via Firebase Authentication (`/login` and `/register`). New Google accounts automatically provision a linked PostgreSQL student record and proceed into `/onboarding`.
 
-## 12. Screenshots & Working Demonstration Video
-- **Screenshots:** Add captured screenshots of the Landing Page, Dashboard, AI Career Intelligence, and Build Workspace under `docs/screenshots/`.
-- **Mandatory Demonstration Video Link (Google Drive):** `[Add accessible Google Drive screen-recording link here before submission]`
-
-## 13. Limitations & Future Improvements
-- **Current Limitations**: Uses embedded SQLite out-of-the-box for zero-config execution (with MySQL schema provided for hosted migration); quiz bank contains 14 foundational questions.
-- **Future Improvements**: GitHub OAuth repository import for automatic README/commit verification, adaptive difficulty quizzes, and peer/mentor code review rubrics.
+## 12. Future Improvements
+- GitHub OAuth repository import for automatic README and commit verification inside Portfolio Showcase.
+- Adaptive difficulty assessment banks with timed challenge modes.
+- Mentor/peer review rubrics attached to completed Build Workspace submissions.
