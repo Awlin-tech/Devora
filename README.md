@@ -63,7 +63,7 @@ firebase-blueprint.json & firestore.rules
 ## 8. Environment Variables
 Configured in `.env` / platform Secrets (see `.env.example`):
 - `GEMINI_API_KEY`: Server-side Gemini API key used for AI Career Intelligence, Roadmaps, and live Google Search Grounding. (If omitted or rate-limited, Career Intelligence and Roadmaps switch to Devora's clearly labeled deterministic rule-based fallback engine.)
-- `APP_URL`: Public application URL.
+- `APP_URL`: devora-0.ai.studio
 - `SQL_HOST`, `SQL_DB_NAME`, `SQL_USER`, `SQL_PASSWORD`: Cloud SQL PostgreSQL runtime credentials.
 - `SQL_ADMIN_USER`, `SQL_ADMIN_PASSWORD`: Cloud SQL admin credentials for Drizzle schema migrations (`npx drizzle-kit push`).
 
