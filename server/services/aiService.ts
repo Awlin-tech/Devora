@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
 import type {
   AssessmentResult,
   Career,
@@ -17,19 +17,12 @@ import {
 const SYSTEM_INSTRUCTION =
   "You are Devora's career development assistant. Analyse the student's educational background, interests, existing skills, assessment results, target career and available learning time. Identify realistic skill gaps, explain why they matter, prioritise them and create an actionable learning roadmap. Recommend practical projects that help the student develop the missing skills. Avoid generic recommendations. Return structured JSON matching the requested schema. Never guarantee employment or claim certainty about career suitability.";
 
-function getAiClient(): GoogleGenAI | null {
+function getAiClient(): GoogleGenerativeAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     return null;
   }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+  return new GoogleGenerativeAI(apiKey);
 }
 
 export async function generateCareerAnalysisWithAi(
@@ -77,41 +70,40 @@ export async function generateCareerAnalysisWithAi(
   };
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `Analyse this student profile and produce a personalized skill-gap analysis for ${career.title}:\n${JSON.stringify(promptPayload)}`,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
+    const model = ai.getGenerativeModel({
+      model: 'gemini-1.5-flash',
+      systemInstruction: SYSTEM_INSTRUCTION,
+      generationConfig: {
         responseMimeType: 'application/json',
         responseSchema: {
-          type: Type.OBJECT,
+          type: SchemaType.OBJECT,
           properties: {
-            career_title: { type: Type.STRING },
-            suitability_insights: { type: Type.STRING },
-            existing_strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
+            career_title: { type: SchemaType.STRING },
+            suitability_insights: { type: SchemaType.STRING },
+            existing_strengths: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
             missing_skills: {
-              type: Type.ARRAY,
+              type: SchemaType.ARRAY,
               items: {
-                type: Type.OBJECT,
+                type: SchemaType.OBJECT,
                 properties: {
-                  skill: { type: Type.STRING },
-                  priority: { type: Type.STRING },
-                  reason: { type: Type.STRING },
-                  next_action: { type: Type.STRING },
+                  skill: { type: SchemaType.STRING },
+                  priority: { type: SchemaType.STRING },
+                  reason: { type: SchemaType.STRING },
+                  next_action: { type: SchemaType.STRING },
                 },
                 required: ['skill', 'priority', 'reason', 'next_action'],
               },
             },
-            recommended_learning_order: { type: Type.ARRAY, items: { type: Type.STRING } },
-            personalised_next_steps: { type: Type.ARRAY, items: { type: Type.STRING } },
+            recommended_learning_order: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
+            personalised_next_steps: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
             suggested_projects: {
-              type: Type.ARRAY,
+              type: SchemaType.ARRAY,
               items: {
-                type: Type.OBJECT,
+                type: SchemaType.OBJECT,
                 properties: {
-                  title: { type: Type.STRING },
-                  reason: { type: Type.STRING },
-                  target_skills: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  title: { type: SchemaType.STRING },
+                  reason: { type: SchemaType.STRING },
+                  target_skills: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
                 },
                 required: ['title', 'reason', 'target_skills'],
               },
@@ -126,12 +118,18 @@ export async function generateCareerAnalysisWithAi(
             'personalised_next_steps',
             'suggested_projects',
           ],
-        },
+        } as unknown as import('@google/generative-ai').Schema,
       },
     });
 
-    const parsed = JSON.parse((response.text ?? '{}').trim());
-    // Normalize priority casing defensively before strict validation
+    const result = await model.generateContent(
+      `Analyse this student profile and produce a personalized skill-gap analysis for ${career.title}:\n${JSON.stringify(promptPayload)}`
+    );
+
+    const responseText = result.response.text();
+    const parsed = JSON.parse((responseText ?? '{}').trim());
+
+    // Normalize priority casing defensively
     if (Array.isArray(parsed?.missing_skills)) {
       parsed.missing_skills = parsed.missing_skills.map((m: Record<string, unknown>) => {
         const rawP = String(m.priority || 'Medium').toLowerCase();
@@ -144,7 +142,7 @@ export async function generateCareerAnalysisWithAi(
       return {
         ...parsed,
         source: 'gemini_ai',
-        source_note: 'Generated by Gemini AI (gemini-4-hydrogen) from your profile and assessment.',
+        source_note: 'Generated by Gemini AI (gemini-1.5-flash) from your profile and assessment.',
       };
     }
 
@@ -181,63 +179,61 @@ export async function generateRoadmapWithAi(
   };
 
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `Generate a structured 4-phase personalised learning roadmap with 2 concrete tasks per phase for this student:\n${JSON.stringify(promptPayload)}`,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
+    const model = ai.getGenerativeModel({
+      model: 'gemini-1.5-flash',
+      systemInstruction: SYSTEM_INSTRUCTION,
+      generationConfig: {
         responseMimeType: 'application/json',
         responseSchema: {
-          type: Type.OBJECT,
+          type: SchemaType.OBJECT,
           properties: {
-            title: { type: Type.STRING },
-            total_weeks: { type: Type.INTEGER },
+            title: { type: SchemaType.STRING },
+            total_weeks: { type: SchemaType.NUMBER },
             phases: {
-              type: Type.ARRAY,
+              type: SchemaType.ARRAY,
               items: {
-                type: Type.OBJECT,
+                type: SchemaType.OBJECT,
                 properties: {
-                  phase_number: { type: Type.INTEGER },
-                  phase_title: { type: Type.STRING },
-                  estimated_duration: { type: Type.STRING },
-                  skills_to_learn: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  topics: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  phase_number: { type: SchemaType.NUMBER },
+                  phase_title: { type: SchemaType.STRING },
+                  estimated_duration: { type: SchemaType.STRING },
+                  skills_to_learn: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
+                  topics: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
                   tasks: {
-                    type: Type.ARRAY,
+                    type: SchemaType.ARRAY,
                     items: {
-                      type: Type.OBJECT,
+                      type: SchemaType.OBJECT,
                       properties: {
-                        task_title: { type: Type.STRING },
-                        milestone: { type: Type.STRING },
-                        recommended_resource: { type: Type.STRING },
-                        practical_activity: { type: Type.STRING },
+                        task_title: { type: SchemaType.STRING },
+                        milestone: { type: SchemaType.STRING },
+                        recommended_resource: { type: SchemaType.STRING },
+                        practical_activity: { type: SchemaType.STRING },
                       },
                       required: ['task_title', 'milestone', 'recommended_resource', 'practical_activity'],
                     },
                   },
                 },
-                required: [
-                  'phase_number',
-                  'phase_title',
-                  'estimated_duration',
-                  'skills_to_learn',
-                  'topics',
-                  'tasks',
-                ],
+                required: ['phase_number', 'phase_title', 'estimated_duration', 'skills_to_learn', 'topics', 'tasks'],
               },
             },
           },
           required: ['title', 'total_weeks', 'phases'],
-        },
+        } as unknown as import('@google/generative-ai').Schema,
       },
     });
 
-    const parsed = JSON.parse((response.text ?? '{}').trim());
+    const result = await model.generateContent(
+      `Generate a structured 4-phase personalised learning roadmap with 2 concrete tasks per phase for this student:\n${JSON.stringify(promptPayload)}`
+    );
+
+    const responseText = result.response.text();
+    const parsed = JSON.parse((responseText ?? '{}').trim());
+
     if (validateRoadmapPayload(parsed)) {
       return {
         ...parsed,
         source: 'gemini_ai',
-        source_note: 'Generated by Gemini AI (gemini-4-hydrogen) from your skill gaps and weekly schedule.',
+        source_note: 'Generated by Gemini AI (gemini-1.5-flash) from your skill gaps and weekly schedule.',
       };
     }
 
